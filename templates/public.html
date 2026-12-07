@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#123c47">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SafeYatra UK">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <title>SafeYatra Uttarakhand — OSM route preview</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}">
+</head>
+<body class="public-profile">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">S</span><div><strong>SafeYatra</strong><small>Uttarakhand route preview</small></div></div>
+    <div class="header-actions"><button id="install-app" class="secondary-button hidden" type="button">Install SafeYatra</button><button id="locate-me" class="secondary-button" type="button">Use my location</button><span class="env-chip">OpenStreetMap route data</span></div>
+  </header>
+  <main class="layout">
+    <aside class="panel" aria-label="Route controls">
+      <section class="intro"><h1>Explore Uttarakhand</h1><p>Find a shortest-distance route on mapped, drivable OpenStreetMap roads. On iPhone/iPad Safari, tap Share → Add to Home Screen. Android and supported desktop browsers can use Install SafeYatra or the browser menu.</p></section>
+      <div class="notice" role="note"><strong>Route information only</strong><p>This preview does not include landslide susceptibility, accident risk, current road closures, traffic, or safety recommendations. OSM roads can be incomplete or outdated. A route is not a guarantee of safety.</p></div>
+      <section class="route-box" aria-labelledby="route-title">
+        <h2 id="route-title">Plan a route</h2>
+        <div class="field"><label for="start-search">Starting point</label><div class="search-row"><input id="start-search" type="search" placeholder="Search within Uttarakhand"><button data-field="start" class="search-button" type="button">Search</button></div></div>
+        <div class="field"><label for="end-search">Destination</label><div class="search-row"><input id="end-search" type="search" placeholder="Search within Uttarakhand"><button data-field="end" class="search-button" type="button">Search</button></div></div>
+        <div class="endpoint-actions"><button id="set-start" class="mode-button selected" type="button">Set A on map</button><button id="set-end" class="mode-button" type="button">Set B on map</button><button id="swap-points" class="mode-button" type="button" aria-label="Swap start and destination">Swap</button></div>
+        <p class="hint">Search results are checked against the selected state boundary. You can also choose A or B and tap the map.</p>
+        <div id="search-results" class="results" aria-live="polite"></div>
+        <div class="route-summary" aria-live="polite"><span id="route-state">Choose a start and destination.</span><strong id="route-distance"></strong><p id="route-exposure" class="route-exposure"></p></div>
+        <div id="route-cards" class="route-cards" aria-live="polite"></div>
+        <button id="save-route-local" class="secondary-button" type="button">Save route on this device</button>
+        <button id="retry-route" class="secondary-button hidden" type="button">Retry route</button>
+        <div id="local-saved-items" class="saved-items" aria-live="polite"></div>
+      </section>
+      <section class="district-box"><h2>Districts</h2><label class="sr-only" for="district-select">Select a district</label><select id="district-select"><option value="">All districts</option></select><div id="district-summary" class="district-summary"></div></section>
+      <section class="analytics-box"><h2>OpenStreetMap data</h2><p>OSM-derived boundaries, road ways and routing graph are available under ODbL 1.0.</p><div id="osm-downloads" class="saved-items" aria-live="polite">Loading data and source manifests…</div><small>© OpenStreetMap contributors. The state/district boundaries are community contributed, not official cadastral records. <a href="https://www.openstreetmap.org/copyright">Attribution and license</a>.</small></section>
+      <footer>Road routing is shortest-distance only. No hazards or safety guarantees are provided. Offline routing is unavailable; new searches and route calculations require internet.</footer>
+    </aside>
+    <section class="map-shell" aria-label="Uttarakhand route map">
+      <div id="map" role="application" aria-label="Interactive map of Uttarakhand"></div>
+      <div class="map-status" id="map-status">Loading OSM administrative boundaries…</div>
+      <div class="layer-card"><strong>Map layers</strong><label><input type="checkbox" id="toggle-districts" checked> District boundaries</label></div>
+      <div class="toast hidden" id="toast" role="alert"></div>
+      <div id="offline-banner" class="offline-banner hidden" role="status">Offline: the app shell remains available. Search and route calculations require internet.</div>
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='public-app.js') }}" defer></script>
+</body>
+</html>

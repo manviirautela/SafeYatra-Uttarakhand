@@ -1,0 +1,26 @@
+.public-profile .notice { background: #fff8e8; border-color: #ead8ae; }
+.public-profile .notice p { margin: 5px 0 0; font-size: 12px; line-height: 1.45; }
+.public-profile .route-box .hint { margin: 7px 0; font-size: 12px; line-height: 1.45; color: #63756e; }
+.public-profile .layer-card { min-width: 190px; }
+.public-profile footer a { color: #155f55; }
+.public-profile .route-summary { min-height: 68px; }
+.public-profile .route-card { cursor: pointer; }
+.public-profile .panel { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+@media (max-width: 850px) {
+  .public-profile .layout { grid-template-columns: 1fr; }
+  .public-profile .panel { order: 2; border-right: 0; border-top: 1px solid #d6e1dd; }
+  .public-profile .map-shell { order: 1; min-height: min(58vh, 560px); min-height: min(58dvh, 560px); }
+  .public-profile .topbar { padding-inline: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .public-profile .env-chip { display: none; }
+  .public-profile .header-actions .secondary-button { min-height: 44px; }
+}
+@media (max-width: 480px) {
+  .public-profile .topbar { height: auto; min-height: 62px; gap: 8px; }
+  .public-profile .brand-mark { width: 34px; height: 34px; }
+  .public-profile .brand small { font-size: 11px; }
+  .public-profile .map-shell { min-height: 52vh; min-height: 52dvh; }
+  .public-profile .layer-card { top: 9px; right: 8px; bottom: auto; height: max-content; max-height: 120px; overflow: visible; align-content: start; }
+  .public-profile .map-status { top: 9px; left: 50px; }
+  .public-profile .search-row input { min-height: 44px; }
+  .public-profile .search-button, .public-profile .mode-button, .public-profile .secondary-button { min-height: 44px; }
+}

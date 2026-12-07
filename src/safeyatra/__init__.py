@@ -1,0 +1,1 @@
+"""SafeYatra Uttarakhand modules."""
