@@ -144,6 +144,29 @@ def test_place_extractor_emits_only_named_places_inside_state():
     assert make_place_feature(3, {"name": "Unknown tag", "place": "unknown"}, 79, 30, state) is None
 
 
+def test_pbf_handler_writes_named_place_index_without_losing_road_geometry(tmp_path):
+    from io import StringIO
+    from shapely.geometry import Polygon
+    from scripts.extract_osm_roads import RoadExtractor
+
+    source = tmp_path / "tiny.osm"
+    source.write_text('''<osm version="0.6" generator="test">
+      <node id="1" lat="30.5" lon="79.5"><tag k="place" v="town"/><tag k="name" v="Joshīmath"/><tag k="name:en" v="Joshimath"/><tag k="alt_name" v="Jyotirmath"/></node>
+      <node id="2" lat="30.6" lon="79.6"/>
+      <way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/></way>
+    </osm>''', encoding="utf-8")
+    roads, water, places = StringIO(), StringIO(), StringIO()
+    handler = RoadExtractor(Polygon([(78, 29), (80, 29), (80, 31), (78, 31), (78, 29)]), roads, water, places)
+    handler.apply_file(str(source), locations=True, idx="flex_mem")
+    roads.write("\n]}"); water.write("\n]}"); places.write("\n]}")
+
+    roads_data = json.loads(roads.getvalue())
+    places_data = json.loads(places.getvalue())
+    assert len(roads_data["features"]) == 1
+    assert places_data["features"][0]["properties"]["name"] == "Joshimath"
+    assert places_data["features"][0]["properties"]["alt_name"] == "Jyotirmath"
+
+
 def test_production_refuses_ephemeral_secret_key(monkeypatch):
     monkeypatch.setenv("FLASK_ENV", "production")
     monkeypatch.delenv("SECRET_KEY", raising=False)

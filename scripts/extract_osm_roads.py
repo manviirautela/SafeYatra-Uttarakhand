@@ -125,8 +125,15 @@ class RoadExtractor(osmium.SimpleHandler):
   self.water_out.write('{"type":"FeatureCollection","name":"uttarakhand_osm_waterways","features":[\n')
   self.places_out.write('{"type":"FeatureCollection","name":"uttarakhand_osm_places","features":[\n')
  def node(self,n):
-  tags={t.k:t.v for t in n.tags}
-  if not n.location.valid():return
+  place_type=n.tags.get('place')
+  if place_type not in PLACE_TYPES:return
+  name_en=n.tags.get('name:en')
+  name=n.tags.get('name')
+  if not (name_en or name) or not n.location.valid():return
+  tags={'place':place_type,'name':name,'name:en':name_en}
+  for key in ('name:hi','alt_name','official_name','population','wikidata'):
+   value=n.tags.get(key)
+   if value:tags[key]=value
   lon,lat=n.location.lon,n.location.lat
   feature=make_place_feature(n.id,tags,lon,lat,self.state)
   if feature is None:return
