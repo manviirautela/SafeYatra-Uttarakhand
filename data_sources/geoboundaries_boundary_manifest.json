@@ -1,0 +1,50 @@
+{
+  "status": "validated independent non-OSM boundary sources; use each layer with its own attribution and license",
+  "provider": "geoBoundaries gbOpen India ADM1 and ADM2",
+  "state_adm1": {
+    "year": "2011",
+    "source": "DataMeet India community",
+    "license": "CC BY 2.5 India",
+    "url": "https://creativecommons.org/licenses/by/2.5/in/",
+    "sha256": "dd6318049544f0d13df2c66a53698e98be4f8b08c13916cce31933cf08dd4c40",
+    "use": "state mask for susceptibility raster and app boundary validation"
+  },
+  "district_adm2": {
+    "year": "2021",
+    "source": "Pathways Data Pvt. Ltd., lgdirectory.gov.in",
+    "license": "ODbL 1.0",
+    "url": "https://geonode.pathwaysdata.com/layers/geonode:IND_ADM2/metadata_detail",
+    "sha256": "f7d1fdc9f969f3d46866f9f10a5ea1a0f7c4e02bdc0e8cc32e390bbb7bf5d657",
+    "use": "separate district boundaries and descriptive district class summaries"
+  },
+  "mask_source": "India ADM1 Uttarakhand 2011, CC BY 2.5 IN; ADM2 ODbL district union is not used to clip the susceptibility raster.",
+  "source_sha256": {
+    "adm1_state_mask": "dd6318049544f0d13df2c66a53698e98be4f8b08c13916cce31933cf08dd4c40",
+    "adm2_districts": "f7d1fdc9f969f3d46866f9f10a5ea1a0f7c4e02bdc0e8cc32e390bbb7bf5d657"
+  },
+  "district_count": 13,
+  "district_names": [
+    "Almora",
+    "Bageshwar",
+    "Chamoli",
+    "Champawat",
+    "Dehradun",
+    "Garhwal",
+    "Hardwar",
+    "Nainital",
+    "Pithoragarh",
+    "Rudraprayag",
+    "Tehri Garhwal",
+    "Udham Singh Nagar",
+    "Uttarkashi"
+  ],
+  "geometry_valid": true,
+  "state_union_valid": true,
+  "district_union_coverage_of_adm1_pct": 99.24260234202372,
+  "adm1_coverage_of_district_union_pct": 99.59073171889942,
+  "difference_note": "The state ADM1 outline and 2021 district ADM2 layer are separate source layers and differ slightly: district union covers 99.2426% of the ADM1 polygon, and ADM1 overlaps 99.5907% of the district union. Neither source is an official cadastral boundary. The state outline alone masks the susceptibility raster.",
+  "outputs": {
+    "state": "data\\external\\public-exposure-geoboundaries\\data\\processed\\uttarakhand_state_geoboundaries_odbl.geojson",
+    "districts": "data\\external\\public-exposure-geoboundaries\\data\\processed\\uttarakhand_districts_geoboundaries_odbl.geojson"
+  }
+}

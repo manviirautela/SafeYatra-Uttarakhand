@@ -4,6 +4,13 @@
 .public-profile .layer-card { min-width: 190px; }
 .public-profile footer a { color: #155f55; }
 .public-profile .route-summary { min-height: 68px; }
+.public-profile .live-nav, .public-profile .route-weather { margin-top: 14px; padding: 12px; border: 1px solid #d6e1dd; border-radius: 12px; background: #f8fbfa; }
+.public-profile .live-nav h3, .public-profile .route-weather h3 { margin: 0 0 7px; font-size: 15px; }
+.public-profile .live-nav p, .public-profile .route-weather p { font-size: 12px; line-height: 1.45; }
+.public-profile .live-nav label { display: flex; align-items: center; gap: 8px; min-height: 42px; font-size: 13px; }
+.public-profile .live-nav button, .public-profile .route-weather button { min-height: 44px; }
+.public-profile .nav-location-icon { background: transparent; border: 0; }
+.public-profile .nav-location-icon span { display: grid; place-items: center; width: 30px; height: 30px; border: 3px solid #fff; border-radius: 50%; background: #1565d8; color: #fff; font-size: 18px; line-height: 1; box-shadow: 0 1px 8px #173743aa; transform-origin: center; }
 .public-profile .route-card { cursor: pointer; }
 .public-profile .panel { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
 @media (max-width: 850px) {

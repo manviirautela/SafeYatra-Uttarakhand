@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#123c47">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <title>SafeYatra Uttarakhand — exposure-aware research candidate</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}">
+</head>
+<body class="public-profile public-exposure-profile">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">S</span><div><strong>SafeYatra</strong><small>Uttarakhand exposure-aware research</small></div></div>
+    <div class="header-actions"><button id="install-app" class="secondary-button hidden" type="button">Install SafeYatra</button><button id="locate-me" class="secondary-button" type="button">Use my location</button><span class="env-chip">Experimental AHP</span></div>
+  </header>
+  <main class="layout">
+    <aside class="panel" aria-label="Exposure-aware route controls">
+      <section class="intro"><h1>Compare mapped exposure</h1><p>Compare a shortest-distance route with an experimental terrain-exposure candidate. A lower mapped class is not a safety assurance.</p></section>
+      <div class="notice" role="note"><strong>Provisional research model</strong><p>Three terrain factors, literature-transferred class evidence, and no independent statewide validation. No real-time landslide forecast, road closure, traffic, or verified statewide road-linked accident data is represented.</p></div>
+      <section class="route-box" aria-labelledby="route-title">
+        <h2 id="route-title">Plan a route</h2>
+        <div class="field"><label for="start-search">Starting point</label><div class="search-row"><input id="start-search" type="search" placeholder="Search Uttarakhand"><button data-field="start" class="search-button" type="button">Search</button></div></div>
+        <div class="field"><label for="end-search">Destination</label><div class="search-row"><input id="end-search" type="search" placeholder="Search Uttarakhand"><button data-field="end" class="search-button" type="button">Search</button></div></div>
+        <div class="endpoint-actions"><button id="set-start" class="mode-button selected" type="button">Set A on map</button><button id="set-end" class="mode-button" type="button">Set B on map</button><button id="swap-points" class="mode-button" type="button">Swap</button></div>
+        <p class="hint">Select A or B and tap the map, or use search. The map boundary is community-contributed OSM data.</p>
+        <div id="search-results" class="results" aria-live="polite"></div>
+        <label class="opacity-control preference-control" for="exposure-preference">Exposure avoidance preference <input type="range" id="exposure-preference" min="0" max="5" step="0.5" value="2"><span id="preference-value">2</span></label>
+        <div class="route-summary" aria-live="polite"><span id="route-state">Choose a start and destination.</span><strong id="route-distance"></strong><p id="route-exposure" class="route-exposure"></p><p id="route-warnings" class="route-warnings" role="status"></p></div>
+        <div id="route-cards" class="route-cards" aria-live="polite"></div>
+        <section class="live-nav" aria-label="Live navigation">
+          <h3>Live GPS navigation</h3>
+          <p class="hint">Foreground browser navigation only. Your GPS stays in this browser unless you start navigation or the app requests a reroute. Turn cues follow route geometry; street names are unavailable.</p>
+          <div class="endpoint-actions"><button id="nav-start" class="mode-button" type="button">Start navigation</button><button id="nav-stop" class="mode-button" type="button" disabled>End navigation</button></div>
+          <label><input id="nav-voice" type="checkbox"> Voice turn cues</label>
+          <button id="nav-wake" class="secondary-button" type="button" aria-pressed="false">Keep screen awake</button>
+          <p id="nav-status" role="status">Select a route before starting GPS navigation.</p>
+          <p id="nav-progress"></p><p id="nav-accuracy"></p>
+        </section>
+        <section class="route-weather" aria-label="Route weather">
+          <h3>Weather along calculated routes</h3>
+          <p class="hint">Weather lookup sends up to 12 sample coordinates per route option to Open-Meteo. Values are model estimates/forecasts; free API access is for non-commercial use.</p>
+          <button id="weather-route" class="secondary-button" type="button">Compare route weather</button>
+          <p id="weather-status" role="status">Weather has not been requested.</p>
+          <p class="hint">No verified live landslide or road-closure feed is connected. Rain is not evidence that a landslide is occurring. <a href="https://mausam.imd.gov.in/imd_latest/contents/subdivisionwise-warning_mc.php?id=14" target="_blank" rel="noopener noreferrer">Check official IMD Uttarakhand warnings</a>.</p>
+        </section>
+        <button id="save-route-local" class="secondary-button" type="button">Save selected route on this device</button>
+        <button id="save-place-local" class="secondary-button" type="button">Save destination on this device</button>
+        <button id="retry-route" class="secondary-button hidden" type="button">Retry route</button>
+        <div id="local-saved-items" class="saved-items" aria-live="polite"></div>
+      </section>
+      <section class="district-box"><h2>District exposure summary</h2><label class="sr-only" for="district-select">Select a district</label><select id="district-select"><option value="">All districts</option></select><div id="district-summary" class="district-summary"></div><p class="hint">Length-weighted mapped class overlap only. Unknown coverage is kept separate; these are not district risk rankings.</p></section>
+      <footer>Shortest-distance route is shown in blue; a comparable, genuinely lower mapped-exposure candidate is shown in green. Route calculations require internet. A route is never guaranteed safe.<small>Provisional AHP relative index; no validated real-time landslide forecasting. OpenStreetMap contributors; ODbL 1.0. geoBoundaries India ADM1 (2011), DataMeet India, CC BY 2.5 India; ADM2 districts (2021), Pathways Data Pvt. Ltd., lgdirectory.gov.in, ODbL 1.0. AHP class-rating values adapted from Chauhan et al. (2025), CC BY 4.0. <a href="/data-notices">Data, licensing and model notices</a> · <a href="/download/exposure/susceptibility-classes">Download susceptibility raster</a> · <a href="/api/osm-assets">OSM source assets</a>.</small></footer>
+    </aside>
+    <section class="map-shell" aria-label="Uttarakhand exposure map">
+      <div id="map" role="application" aria-label="Interactive map of Uttarakhand"></div>
+      <div class="map-status" id="map-status">Loading OSM boundaries and research layer…</div>
+      <div class="layer-card" aria-label="Map layers">
+        <strong>Map layers</strong>
+        <label><input type="checkbox" id="toggle-districts" checked> District boundaries</label>
+        <label><input type="checkbox" id="toggle-ahp"> Provisional terrain-only classes</label>
+        <label class="opacity-control" for="ahp-opacity">AHP opacity <input type="range" id="ahp-opacity" min="20" max="90" value="60"></label>
+        <div class="ahp-legend available" id="ahp-legend"><span><i class="swatch very-low"></i>Very low</span><span><i class="swatch low"></i>Low</span><span><i class="swatch moderate"></i>Moderate</span><span><i class="swatch high"></i>High</span><span><i class="swatch very-high"></i>Very high</span><small>Relative classes, not probabilities or warnings.</small></div>
+        <label><input type="checkbox" id="toggle-road-exposure"> Mapped road exposure</label>
+        <label class="opacity-control" for="road-opacity">Road opacity <input type="range" id="road-opacity" min="20" max="100" value="80"></label>
+        <div class="road-legend hidden" id="road-legend"><span><i class="line-swatch high-line"></i>High mapped overlap</span><span><i class="line-swatch unknown-line"></i>Unknown</span><small>Descriptive model overlay only.</small></div>
+      </div>
+      <div class="toast hidden" id="toast" role="alert"></div>
+      <div id="offline-banner" class="offline-banner hidden" role="status">Offline: the app shell is available. Search and new route calculations require internet.</div>
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='public-exposure.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='live-navigation.js') }}" defer></script>
+</body>
+</html>

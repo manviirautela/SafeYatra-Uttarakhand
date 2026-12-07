@@ -1,6 +1,6 @@
-const CACHE_NAME = 'safeyatra-uk-public-shell-v1';
+const CACHE_NAME = 'safeyatra-uk-public-shell-v3';
 const SHELL = [
-  '/', '/static/app.css', '/static/public.css', '/static/public-app.js',
+  '/', '/static/app.css', '/static/public.css', '/static/public-app.js', '/static/public-exposure.js', '/static/live-navigation.js',
   '/static/vendor/leaflet/leaflet.css', '/static/vendor/leaflet/leaflet.js',
   '/static/icons/icon-192.png', '/static/icons/icon-512.png',
   '/static/icons/maskable-512.png', '/manifest.webmanifest'
