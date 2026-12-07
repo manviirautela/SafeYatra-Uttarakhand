@@ -21,6 +21,7 @@ def test_render_blueprint_installs_src_package_and_uses_filtered_branch():
     blueprint = (Path(__file__).resolve().parents[1] / "render.yaml").read_text(encoding="utf-8")
     assert "branch: release/public-osm" in blueprint
     assert "pip install -e ." in blueprint
+    assert "key: DATABASE_URL\n        sync: false" in blueprint
 
 
 def test_geofabrik_redirect_is_upgraded_to_allowlisted_https_url():
