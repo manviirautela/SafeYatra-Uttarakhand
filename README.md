@@ -33,11 +33,13 @@ SQLAlchemy models and Alembic migrations define `users`, `saved_places`, `saved_
 
 - Public URL: <https://safeyatra-uttarakhand-osm.onrender.com>
 - Render service: `safeyatra-uttarakhand-osm`, Free plan, sourced from `release/public-osm`.
+- Running application commit: `6ad43637146fb84830b8f617f470e1fb0a3c425a`.
 - Render cold starts may take 50 seconds or longer. OSM-derived build assets are regenerated on deployment because the free service has ephemeral storage.
-- Health, boundary, OSM asset manifest, PWA manifest, service worker, and a real Joshimath–Chamoli route were verified publicly.
+- Health, 13-district boundary, OSM asset manifest, PWA manifest, and service worker returned HTTP 200. The health endpoint reports the OSM-only profile and confirms the route graph and local place index are available.
+- Public local place search returned in-state results for Joshimath, Jyotirmath, Gopeshwar, Auli, and Chamoli. Public route checks returned a real 57.6 km Gopeshwar–Joshimath route and a 13.7 km Joshimath–Auli route. This profile exposes one shortest route per request; it does not compare exposure alternatives.
 - PostgreSQL registration, login/logout, saved places, a saved route, and search history passed. The same account and its three records persisted after a Render restart; the synthetic test account was then deleted.
 - The service responds with 13 districts and a built route graph. Susceptibility/exposure availability is intentionally false for this limited profile.
-- Named-place searches previously failed when the hosted Nominatim request timed out. The local OSM place index is being added as the primary search path; verify Joshimath, Gopeshwar, and Auli after the corresponding release deployment.
+- The built release extracted 132,863 in-state highway ways, 15,520 named-place features, 125,765 drivable ways, 2,135,781 graph nodes, and 4,322,176 directed edges. Render's build output reports successful asset generation and health checks.
 
 These checks describe the OSM preview only. They do not validate susceptibility predictions, landslide exposure, accident analytics, weather, or live GPS navigation.
 
