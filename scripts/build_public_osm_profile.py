@@ -43,14 +43,14 @@ def main() -> None:
     roads_manifest = ASSET_ROOT / "data_sources/osm_roads_manifest.json"
     roads = json.loads(roads_manifest.read_text(encoding="utf-8"))
     roads["public_profile_waterways_included"] = False
-    roads["public_profile_note"] = "Waterways are omitted; this profile uses the road-way database only."
+    roads["public_profile_note"] = "Waterways are omitted; the public profile retains OSM road ways, route graph, and a named-place index for local search."
     roads_manifest.write_text(json.dumps(roads, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for path in (pbf, region):
         if not had_inputs[path]:
             path.unlink(missing_ok=True)
     for path in (node_index, download_parts):
         cleanup_created_path(path, had_inputs[path])
-    notice = """SafeYatra Uttarakhand public OSM route profile\n\nThis asset database contains OpenStreetMap administrative boundaries, road ways and a routable graph derived from the Geofabrik Central Zone extract. © OpenStreetMap contributors. The OSM-derived database is made available under the Open Database License 1.0 (ODbL); see https://opendatacommons.org/licenses/odbl/1-0/.\n\nThe build manifests in data_sources record source extract version/checksum and output checksums. The administrative relations are community contributed and are not official cadastral boundaries. Road coverage, access tags and geometry may be incomplete or outdated.\n\nSafeYatra application code and non-OSM assets are separate works; no landslide inventory, AHP raster, accident statistics, or non-OSM risk score is included in this asset root.\n"""
+    notice = """SafeYatra Uttarakhand public OSM route profile\n\nThis asset database contains OpenStreetMap administrative boundaries, road ways, a named-place search index, and a routable graph derived from the Geofabrik Central Zone extract. © OpenStreetMap contributors. The OSM-derived database is made available under the Open Database License 1.0 (ODbL); see https://opendatacommons.org/licenses/odbl/1-0/.\n\nThe build manifests in data_sources record source extract version/checksum and output checksums. The administrative relations are community contributed and are not official cadastral boundaries. Road coverage, access tags, place names and geometry may be incomplete or outdated.\n\nSafeYatra application code and non-OSM assets are separate works; no landslide inventory, AHP raster, accident statistics, or non-OSM risk score is included in this asset root.\n"""
     (ASSET_ROOT / "ODBL-NOTICE.txt").write_text(notice, encoding="utf-8")
     print(f"Public OSM-only asset profile built at {ASSET_ROOT}")
 

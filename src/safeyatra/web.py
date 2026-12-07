@@ -46,6 +46,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
     inventory_path = root / "data/processed/uttarakhand_inventory_points.geojson"
     graph_path = root / "data/processed/uttarakhand_osm_route_graph.npz"
     nodes_path = root / "data/processed/uttarakhand_osm_route_nodes.npz"
+    places_path = root / "data/processed/uttarakhand_osm_places.geojson"
     ahp_raster_path = root / "data/processed/uttarakhand_ahp_provisional_classes_30m.tif"
     route_edge_classes_path = root / "data/processed/uttarakhand_route_edge_ahp_classes.npy"
     road_exposure_index_path = root / "data/processed/uttarakhand_road_exposure.sqlite"
@@ -59,7 +60,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
     predictor_coverage_path = root / "reports/feature_screening/coverage.json"
     coordinate_uncertainty_path = root / "reports/ahp_evaluation/inventory_coordinate_uncertainty.csv"
     threshold_comparison_path = root / "reports/ahp_evaluation/classification_threshold_comparison.csv"
-    state_fc = districts_fc = inventory_fc = state_geom = None
+    state_fc = districts_fc = inventory_fc = places_fc = state_geom = None
     if state_path.exists() and districts_path.exists():
         import json
 
@@ -70,6 +71,8 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
         import json
 
         inventory_fc = json.loads(inventory_path.read_text(encoding="utf-8"))
+    if places_path.exists():
+        places_fc = json.loads(places_path.read_text(encoding="utf-8"))
 
     engine: CompactRouteEngine | None = None
     engine_init_lock = threading.Lock()
@@ -112,6 +115,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             "status": "ready" if state_geom else "boundary_data_unavailable",
             "district_count": len(districts_fc["features"]) if districts_fc else 0,
             "route_graph_available": graph_path.exists() and nodes_path.exists(),
+            "place_search_index_available": places_path.is_file(),
             "provisional_ahp_layer_available": ahp_ready,
             "road_exposure_available": road_exposure_index_path.is_file() and road_exposure_manifest_path.is_file(),
             "route_exposure_available": route_edge_classes_path.is_file(),
@@ -128,6 +132,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             "state_boundary": root / "data/processed/uttarakhand_state.geojson",
             "district_boundaries": root / "data/processed/uttarakhand_districts.geojson",
             "road_ways": root / "data/processed/uttarakhand_osm_road_ways.geojson",
+            "places_index": places_path,
             "route_graph": root / "data/processed/uttarakhand_osm_route_graph.npz",
             "route_nodes": root / "data/processed/uttarakhand_osm_route_nodes.npz",
             "boundary_manifest": root / "data_sources/osm_public_boundaries_manifest.json",
@@ -149,6 +154,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             "state_boundary": root / "data/processed/uttarakhand_state.geojson",
             "district_boundaries": root / "data/processed/uttarakhand_districts.geojson",
             "road_ways": root / "data/processed/uttarakhand_osm_road_ways.geojson",
+            "places_index": places_path,
             "route_graph": root / "data/processed/uttarakhand_osm_route_graph.npz",
             "route_nodes": root / "data/processed/uttarakhand_osm_route_nodes.npz",
             "boundary_manifest": root / "data_sources/osm_public_boundaries_manifest.json",
@@ -397,6 +403,43 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             if query.casefold() == name.casefold():
                 point = shape(feature["geometry"]).representative_point()
                 return jsonify({"results": [{"label": f"{name} district", "lat": point.y, "lon": point.x, "kind": "district"}]})
+        local_matches = []
+        query_folded = query.casefold()
+        for feature in (places_fc or {}).get("features", []):
+            props = feature.get("properties", {})
+            names = [props.get("name"), props.get("name:en"), props.get("official_name")]
+            names.extend(str(props.get("alt_name", "")).split(";"))
+            names = [str(name).strip() for name in names if name and str(name).strip()]
+            matches = [name.casefold() for name in names]
+            if not matches or not any(query_folded == name or query_folded in name for name in matches):
+                continue
+            try:
+                lon, lat = map(float, feature["geometry"]["coordinates"][:2])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not state_geom.covers(Point(lon, lat)):
+                continue
+            exact = any(query_folded == name for name in matches)
+            label_name = str(props.get("name:en") or props.get("name") or names[0])
+            local_matches.append((0 if exact else 1, label_name.casefold(), {
+                "label": f"{label_name} ({props.get('place', 'mapped place')})",
+                "lat": lat,
+                "lon": lon,
+                "kind": "place",
+            }))
+        if local_matches:
+            local_matches.sort(key=lambda item: (item[0], item[1]))
+            results = []
+            seen = set()
+            for _, _, item in local_matches:
+                coordinate_key = (round(item["lat"], 6), round(item["lon"], 6))
+                if coordinate_key in seen:
+                    continue
+                seen.add(coordinate_key)
+                results.append(item)
+                if len(results) == 5:
+                    break
+            return jsonify({"results": results, "message": None})
         bounds = state_geom.bounds
         params = {
             "q": query,

@@ -98,6 +98,52 @@ def test_public_osm_profile_exposes_only_allowlisted_odbl_downloads(tmp_path, mo
     assert client.get("/download/osm/odbl_notice").status_code == 200
 
 
+def test_named_osm_place_search_uses_local_index_and_filters_outside_points(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setenv("SAFETYATRA_PROFILE", "public-osm")
+    root = _profile_root(tmp_path)
+    place_index = root / "data/processed/uttarakhand_osm_places.geojson"
+    place_index.write_text(json.dumps({
+        "type": "FeatureCollection",
+        "features": [
+            {"type": "Feature", "id": "node/1", "properties": {
+                "osm_node_id": 1, "name": "Joshimath", "name:en": "Joshimath",
+                "alt_name": "Jyotirmath", "place": "town",
+            }, "geometry": {"type": "Point", "coordinates": [79.5612607, 30.5555752]}},
+            {"type": "Feature", "id": "node/2", "properties": {
+                "osm_node_id": 2, "name": "Auli", "place": "village",
+            }, "geometry": {"type": "Point", "coordinates": [81, 30]}},
+        ],
+    }), encoding="utf-8")
+    monkeypatch.setattr("safeyatra.web.requests.get", lambda *a, **k: (_ for _ in ()).throw(AssertionError("local search must not call a remote geocoder")))
+    client = create_app(root, secret_key="test-local-place-search").test_client()
+
+    response = client.get("/api/search?q=Joshimath")
+    assert response.status_code == 200
+    result = response.get_json()["results"]
+    assert len(result) == 1
+    assert result[0]["label"] == "Joshimath (town)"
+    assert result[0]["kind"] == "place"
+    assert result[0]["lon"] == pytest.approx(79.5612607)
+    assert client.get("/api/search?q=Jyotirmath").get_json()["results"][0]["label"] == "Joshimath (town)"
+    assert client.get("/api/health").get_json()["place_search_index_available"] is True
+
+
+def test_place_extractor_emits_only_named_places_inside_state():
+    from shapely.geometry import Polygon
+    from scripts.extract_osm_roads import make_place_feature
+
+    state = Polygon([(78, 29), (80, 29), (80, 31), (78, 31), (78, 29)])
+    joshimath = make_place_feature(342105699, {
+        "name": "Joshīmath", "name:en": "Joshimath", "alt_name": "Jyotirmath", "place": "town",
+    }, 79.5612607, 30.5555752, state)
+    assert joshimath["properties"]["name"] == "Joshimath"
+    assert joshimath["properties"]["alt_name"] == "Jyotirmath"
+    assert make_place_feature(2, {"name": "Outside", "place": "town"}, 81, 30, state) is None
+    assert make_place_feature(3, {"name": "Unknown tag", "place": "unknown"}, 79, 30, state) is None
+
+
 def test_production_refuses_ephemeral_secret_key(monkeypatch):
     monkeypatch.setenv("FLASK_ENV", "production")
     monkeypatch.delenv("SECRET_KEY", raising=False)

@@ -1,56 +1,68 @@
-# Separate statewide Supabase PostgreSQL setup
+# Statewide Supabase PostgreSQL
 
-This is for the existing **isolated Uttarakhand Supabase project only**. The dashboard currently shows it Healthy on the Free/Nano plan, but reports no migrations. Do not use, inspect, or paste the Chamoli database URL or password. The previously verified PostgreSQL 17.12 test used a disposable local database; no hosted Supabase database has been migrated or tested.
+This configuration belongs only to the separate SafeYatra-Uttarakhand Supabase project. It does not use or modify the Chamoli database.
 
-## Configure the free Supabase project
+## Current hosted status
 
-1. Open the existing `safeyatra-uttarakhand` project and keep it on the free plan. If its database password is unknown, reset it in Supabase and store it in the account password manager. Choose a strong database password and store it in the account's password manager. Do not put it in Git, an issue, a screenshot, or chat.
-2. In the Supabase dashboard, open **Connect** and select the **Session pooler** connection string. Render services may need the IPv4-compatible pooler. Use the session pooler for Alembic/migration work; do not use transaction mode for schema migration. Require TLS with `sslmode=require`.
-3. Keep the dashboard-provided migration/admin connection local and temporary. Use it only to create the app role and apply the Alembic migration. Never configure it in the web service.
+- The existing Supabase project is on the Free/Nano plan and healthy.
+- The application schema contains `users`, `saved_places`, `saved_routes`, `search_history`, and `alembic_version`. The table definitions correspond to Alembic revision `0001_accounts_rls`; the schema was applied in the Supabase SQL Editor using the migration DDL.
+- The Render service uses a Supabase **session pooler** URL with `sslmode=require`, stored only as the service's `DATABASE_URL` environment secret. The migration/admin connection is not configured in Render.
+- SQLAlchemy uses psycopg 3 and a bounded two-connection pool with no overflow.
+- The `safeyatra_runtime` role is a login but is not a superuser, database creator, role creator, inheriting role, or RLS bypass role. It has `CONNECT` on the database, `USAGE` on the `public` schema, `SELECT`/`INSERT` on the four account tables, and sequence `USAGE` only. `UPDATE`, `DELETE`, sequence `SELECT`, and schema `CREATE` are revoked/not granted.
+- The `users` table has RLS enabled. The server-only runtime role has `SELECT` and `INSERT` policies so registration can check email uniqueness and login can find a password hash before a session user ID exists. The application role is never sent to the browser.
+- `saved_places`, `saved_routes`, and `search_history` have RLS both enabled and forced. Their owner policies are granted only to `safeyatra_runtime` and compare `user_id` against the transaction-local `app.current_user_id` set from the authenticated Flask session.
 
-## Create least-privilege runtime role and migrate
+## Verified hosted account flow
 
-Using `psql` connected as the project owner through the session pooler, create the runtime login without embedding a password in SQL history:
+Against the public Render service, a synthetic account successfully registered, logged in, logged out, and logged in again. It created/listed one saved place, saved a genuine route returned by the route API, and created/listed search history. The records remained after a Render restart. A second pass after narrowing table grants also succeeded. Synthetic account rows and cascaded children were deleted and a follow-up query found zero matching rows.
+
+The application does not currently provide account or saved-item deletion endpoints; removal of the synthetic verification account was performed through the Supabase SQL Editor. The test used a `.invalid` mailbox and a random one-time password; neither was committed or included in deployment documentation.
+
+## Reprovisioning a separate project
+
+Use only the statewide Supabase project. Keep the project on its free plan. Use the dashboard's session pooler for schema work and require TLS. Do not copy any Chamoli connection settings.
+
+Create the login role using a password entry method that does not place the password in SQL history:
 
 ```sql
-CREATE ROLE safeyatra_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+CREATE ROLE safeyatra_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 ```
 
-Then set its password interactively in `psql`:
-
-```text
-\password safeyatra_runtime
-```
-
-Set `DATABASE_URL` in the current local process to the temporary migration connection (session pooler URI, TLS enabled), then run:
-
-```powershell
-python -m pip install -r requirements-public.txt
-alembic upgrade head
-alembic current
-```
-
-Inspect the schema as the project owner. Expected tables: `users`, `saved_places`, `saved_routes`, `search_history`, and `alembic_version`. Confirm the three child tables have `user_id` foreign keys with `ON DELETE CASCADE`, coordinate checks on `saved_places`, and forced row-level security with owner policies. The `users` table intentionally has no per-row RLS because the server login must query an email before a session user ID exists; the role must remain server-only.
-
-Grant the runtime login only the application operations it needs after migration:
+Create the schema with the Alembic migration (`alembic upgrade head`) using a temporary owner/admin session-pooler connection. Never put that connection in Render. Then grant only the runtime operations the Flask API uses:
 
 ```sql
 GRANT CONNECT ON DATABASE postgres TO safeyatra_runtime;
 GRANT USAGE ON SCHEMA public TO safeyatra_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE users, saved_places, saved_routes, search_history TO safeyatra_runtime;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO safeyatra_runtime;
+GRANT SELECT, INSERT ON TABLE public.users, public.saved_places, public.saved_routes, public.search_history TO safeyatra_runtime;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO safeyatra_runtime;
+REVOKE UPDATE, DELETE ON TABLE public.users, public.saved_places, public.saved_routes, public.search_history FROM safeyatra_runtime;
+REVOKE SELECT ON ALL SEQUENCES IN SCHEMA public FROM safeyatra_runtime;
 ```
 
-Do not make the runtime role a table/schema owner and do not grant `CREATE`, `CREATEROLE`, `CREATEDB`, `BYPASSRLS`, or superuser. The Flask application sets `app.current_user_id` transaction-locally on authenticated requests; validate that cross-user reads/writes are rejected before production use.
+Create the server-only account policies:
 
-## Configure Render securely
+```sql
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+CREATE POLICY safeyatra_runtime_users_select ON public.users FOR SELECT TO safeyatra_runtime USING (true);
+CREATE POLICY safeyatra_runtime_users_insert ON public.users FOR INSERT TO safeyatra_runtime WITH CHECK (true);
+```
 
-In the separate statewide Render service, set only the runtime URL in **Environment** (`DATABASE_URL`). The Blueprint declares `DATABASE_URL` with `sync: false`, so no credential is stored in the repository. Use the Supabase session pooler host/port/username shown by the dashboard and runtime-role password. Encode reserved URI characters correctly and include `sslmode=require`. The application normalizes `postgresql://` to psycopg 3 and creates a two-connection pool with zero overflow. Do not set the migration/admin URL in Render.
+The migration creates forced owner policies on the three saved-data tables. Restrict those policies to the runtime login after creating the role:
 
-After verifying `alembic current`, remove the temporary migration URL from the local shell and never add it as a Render variable. The hosted app needs only the runtime `DATABASE_URL` and generated `SECRET_KEY`.
+```sql
+ALTER POLICY saved_places_owner_policy ON public.saved_places TO safeyatra_runtime;
+ALTER POLICY saved_routes_owner_policy ON public.saved_routes TO safeyatra_runtime;
+ALTER POLICY search_history_owner_policy ON public.search_history TO safeyatra_runtime;
+```
 
-## Verify before enabling accounts
+The SQL above is a setup reference, not an idempotent migration; do not rerun `CREATE POLICY` statements over existing policies. Inspect `pg_policies`, role attributes, table privileges, sequence privileges, foreign keys, coordinate checks, and `alembic_version` before changing an existing project.
 
-Use a clearly synthetic test mailbox and one-time random password. Verify registration, login, logout, place save/list/delete, route save/list/delete, search history, invalid CSRF rejection, and two-user row isolation. Restart/redeploy the service and verify the synthetic user's data remains. Delete the synthetic account and all child rows afterwards. Save a redacted result summary containing no email, password, URL, host, token, or database record. No account functionality should be claimed as hosted until these checks have actually run.
+## Render environment
 
-The local disposable PostgreSQL tests are already complete and must not be repeated unless the schema/code changes. Supabase setup, migrations and hosted persistence remain pending until the project owner provides the connection configuration and the separate Render service is created/configured.
+Set only the runtime URL in the separate statewide Render service's Environment screen as `DATABASE_URL`. Use the session-pooler host, port, and username shown by that project's dashboard, URL-encode reserved password characters, and include `sslmode=require`. Never set the project-owner or migration URL in Render. Do not expose the URL in chat, logs, screenshots, issues, or Git.
+
+The application uses a generated Render `SECRET_KEY`. It does not need an admin database password, a Supabase service-role key, or client-side database access.
+
+## Limits
+
+The database supports accounts and persistent user records. It does not make the OSM-only preview exposure-aware. Susceptibility and per-road exposure remain excluded from the public release until their source licensing and OSM/ODbL relationship are cleared.

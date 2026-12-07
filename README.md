@@ -1,19 +1,45 @@
-# SafeYatra Uttarakhand — OSM Route Preview
+# SafeYatra Uttarakhand — Public OSM Preview
 
-A limited route-information web app for Uttarakhand. This release branch is intentionally separated from the local academic GIS/ML research version. It includes no landslide inventory, AHP map, accident dataset, exposure classes, or susceptibility predictions.
+[Open the live preview](https://safeyatra-uttarakhand-osm.onrender.com)
 
-## Features
+This free Render service is an initial, publication-compliant OSM navigation preview. It is **not the completed exposure-aware SafeYatra application**. Its active profile is limited to shortest-distance routing over OSM-mapped roads. It does not provide landslide susceptibility or road-exposure assessment, verified accident warnings, weather, voice guidance, or live turn-by-turn GPS navigation.
 
-- Uttarakhand and district boundaries derived from OpenStreetMap administrative relations.
-- Bounded place search with in-state validation and shortest mapped-road routes.
-- Device-local saved routes, permission-based current location, installable PWA shell, and limited offline interface.
-- Explicit OSM attribution, ODbL notice, source/build manifests, and download links for OSM-derived boundary, road, and route-graph database files.
+## Available in this preview
 
-Routes are shortest-distance only. They are not risk assessments, warnings, or safety guarantees. OSM road coverage/access tags can be incomplete or outdated. New searches and routes require internet access; OSM tiles are not bulk cached.
+- OSM-derived Uttarakhand and 13 district boundaries, with a district selector.
+- A named-place index generated from OSM place nodes, bounded to the state. Nominatim is used only as a fallback for names absent from the local index; its availability is not guaranteed.
+- Shortest mapped-road route calculation and route distance.
+- Browser-permission current-location selection and state-boundary validation. Location is not stored by this feature.
+- PWA manifest, installable interface, service worker, and limited offline shell. New searches and routes need a network connection.
+- Device-local saved route favorites, separate from account storage.
+- Optional hosted accounts backed by Supabase PostgreSQL: registration/login, saved places, saved routes, and search history.
+- OSM attribution, ODbL notice, source manifests, and downloads for the OSM-derived boundary, named-place index, road, and graph data.
+
+Routes are not risk assessments, warnings, or safety guarantees. OSM road access, coverage, place names, and geometry may be incomplete or outdated. The public tile layer is not bulk-cached.
+
+## Current publication boundary
+
+The live branch intentionally excludes landslide inventory, AHP susceptibility rasters, road exposure classes, accident datasets, and non-OSM risk scores. The complete academic research checkout remains separate. Exposure-aware publishing is still blocked pending a defensible licensing determination for per-road exposure data joined to the OSM road database and its route outputs. No restricted research data is included in this branch.
+
+The final project still requires a publishable susceptibility map and exposure-aware route comparison. This preview must not be presented as project completion or as a safer-route recommender.
 
 ## Architecture
 
-Flask serves the route-only interface and API. A compact SciPy CSR graph is built from a Geofabrik Central Zone OSM extract using OSM Uttarakhand/district relations. Search uses Nominatim and validates results against the OSM state geometry. The browser stores favorites locally. PostgreSQL account models and Alembic migrations are included for a separately configured database, but this candidate does not enable hosted accounts by default.
+Flask serves the PWA and JSON APIs. A build step downloads a versioned Geofabrik Central Zone extract, extracts OSM state/district relations, named place nodes and road ways, then creates a compact SciPy CSR route graph. The search index is generated from the same OSM extract, so its OSM-derived database is offered under ODbL alongside the boundary, road, and graph downloads. Place search validates every result against the OSM state geometry; names not found locally fall back to the Nominatim public API.
+
+SQLAlchemy models and Alembic migrations define `users`, `saved_places`, `saved_routes`, and `search_history`. The separate statewide Supabase PostgreSQL project stores authenticated user records. Runtime credentials are configured only in Render's environment. The runtime role is non-superuser, cannot create databases or roles, cannot bypass RLS, and has only the table operations used by the application. Saved-data tables enforce forced RLS owner policies.
+
+## Deployment and verification
+
+- Public URL: <https://safeyatra-uttarakhand-osm.onrender.com>
+- Render service: `safeyatra-uttarakhand-osm`, Free plan, sourced from `release/public-osm`.
+- Render cold starts may take 50 seconds or longer. OSM-derived build assets are regenerated on deployment because the free service has ephemeral storage.
+- Health, boundary, OSM asset manifest, PWA manifest, service worker, and a real Joshimath–Chamoli route were verified publicly.
+- PostgreSQL registration, login/logout, saved places, a saved route, and search history passed. The same account and its three records persisted after a Render restart; the synthetic test account was then deleted.
+- The service responds with 13 districts and a built route graph. Susceptibility/exposure availability is intentionally false for this limited profile.
+- Named-place searches previously failed when the hosted Nominatim request timed out. The local OSM place index is being added as the primary search path; verify Joshimath, Gopeshwar, and Auli after the corresponding release deployment.
+
+These checks describe the OSM preview only. They do not validate susceptibility predictions, landslide exposure, accident analytics, weather, or live GPS navigation.
 
 ## Local installation
 
@@ -24,26 +50,11 @@ python scripts/build_public_osm_profile.py
 $env:SAFETYATRA_PROFILE = 'public-osm'
 $env:SAFETYATRA_ASSET_ROOT = 'data/external/public-osm'
 $env:SECRET_KEY = 'generate-a-private-random-value'
-python app.py  # local Flask server at http://127.0.0.1:5000
+python app.py
 ```
 
-The OSM PBF and generated road graph are downloaded/built locally into ignored paths. Keep secrets out of files tracked by Git.
-
-## Render Free deployment
-
-`render.yaml` targets this branch (`release/public-osm`), the Free web service plan, `autoDeploy: false`, a health check, and a generated `SECRET_KEY`. Connect the private repository to Render, select this Blueprint, and verify the plan before creating the service. The build downloads the Geofabrik extract, installs the `src/` package, builds the OSM-only graph, and keeps generated data out of Git.
-
-Render Free services can spin down when idle and use ephemeral storage; this app rebuilds its OSM data during deploy. Verify cold starts, memory, API routes, and all ODbL downloads on the actual service before publishing a URL. Do not configure an admin/migration database URL in the web service. See `docs/SUPABASE_HOSTED_SETUP.md` for a separate least-privilege database procedure.
+The OSM PBF and generated assets are kept in ignored local paths. Keep database URLs, passwords, and session keys out of Git, issues, screenshots, and chat. See [`docs/SUPABASE_HOSTED_SETUP.md`](docs/SUPABASE_HOSTED_SETUP.md) for the separate statewide database configuration.
 
 ## OSM licensing
 
-© OpenStreetMap contributors. OSM data is licensed under ODbL 1.0. The OSM-derived database and changes are offered under ODbL; the application code is a separate work. The live map links to OSM attribution/copyright. Generated manifests contain the exact source extract and output checksums. See `docs/PUBLIC_PROFILE.md` and the [OpenStreetMap Foundation attribution guidance](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines).
-
-## Checks
-
-```powershell
-python -m pytest -q tests/test_public_osm_profile.py
-node --check static/public-app.js
-```
-
-The main research checkout contains the full local test report and local screenshots. No public service URL or hosted database result is claimed by this branch until verified after deployment.
+© OpenStreetMap contributors. OSM-derived boundaries, place index, road ways, routing graph, and changes are offered under ODbL 1.0 with attribution and applicable share-alike obligations. SafeYatra application code is a separate work. The exact source extract and generated checksums are recorded in the build manifests and download package.

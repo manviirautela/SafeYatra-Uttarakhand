@@ -6,7 +6,7 @@ import sys
 from datetime import datetime,timezone
 from pathlib import Path
 import osmium
-from shapely.geometry import LineString,shape
+from shapely.geometry import LineString,Point,shape
 
 ROOT=Path(__file__).resolve().parents[1]
 ASSET_ROOT=Path(os.environ.get('SAFETYATRA_ASSET_ROOT',ROOT)).resolve()
@@ -16,9 +16,21 @@ STATE=ASSET_ROOT/'data/processed/uttarakhand_state.geojson'
 REGION=ROOT/'data/raw/osm/central-zone.geojson'
 OUT=ASSET_ROOT/'data/processed/uttarakhand_osm_road_ways.geojson'
 WATER_OUT=ASSET_ROOT/'data/processed/uttarakhand_osm_waterways.geojson'
+PLACES_OUT=ASSET_ROOT/'data/processed/uttarakhand_osm_places.geojson'
 MANIFEST=ASSET_ROOT/'data_sources/osm_roads_manifest.json'
 URL='https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf'
 REGION_URL='https://download.geofabrik.de/asia/india/central-zone.geojson'
+PLACE_TYPES={'city','town','village','hamlet','isolated_dwelling','locality','neighbourhood','suburb','quarter','farm'}
+
+def make_place_feature(node_id:int,tags:dict[str,str],lon:float,lat:float,state_geom):
+ place_type=tags.get('place')
+ name=tags.get('name:en') or tags.get('name')
+ if not name or place_type not in PLACE_TYPES:return None
+ if not state_geom.covers(Point(lon,lat)):return None
+ props={'osm_node_id':int(node_id),'name':name,'place':place_type}
+ for key in ('name:en','name:hi','alt_name','official_name','population','wikidata'):
+  if key in tags:props[key]=tags[key]
+ return {'type':'Feature','id':f'node/{node_id}','properties':props,'geometry':{'type':'Point','coordinates':[lon,lat]}}
 
 def sha256(path:Path)->str:
  h=hashlib.sha256()
@@ -104,12 +116,23 @@ def download()->dict:
  return meta
 
 class RoadExtractor(osmium.SimpleHandler):
- def __init__(self,state_geom,out_file,water_out):
+ def __init__(self,state_geom,out_file,water_out,places_out):
   super().__init__(); self.state=state_geom; self.out=out_file; self.water_out=water_out
+  self.places_out=places_out; self.intersecting_places=0
   self.total_highway_ways=0; self.intersecting_ways=0; self.invalid_or_missing_location=0; self.nodes_stored=0
   self.total_waterway_ways=0; self.intersecting_waterways=0; self.waterway_missing_locations=0
   self.out.write('{"type":"FeatureCollection","name":"uttarakhand_osm_road_ways","features":[\n')
   self.water_out.write('{"type":"FeatureCollection","name":"uttarakhand_osm_waterways","features":[\n')
+  self.places_out.write('{"type":"FeatureCollection","name":"uttarakhand_osm_places","features":[\n')
+ def node(self,n):
+  tags={t.k:t.v for t in n.tags}
+  if not n.location.valid():return
+  lon,lat=n.location.lon,n.location.lat
+  feature=make_place_feature(n.id,tags,lon,lat,self.state)
+  if feature is None:return
+  if self.intersecting_places:self.places_out.write(',\n')
+  self.places_out.write(json.dumps(feature,separators=(',',':')))
+  self.intersecting_places+=1
  def way(self,w):
   tags={t.k:t.v for t in w.tags}
   highway=tags.get('highway'); waterway=tags.get('waterway')
@@ -158,18 +181,20 @@ def main():
  if region_coverage<0.99999: raise RuntimeError(f'Geofabrik Central Zone covers only {region_coverage:.6%} of Uttarakhand')
  INDEX.parent.mkdir(parents=True,exist_ok=True); tempout=OUT.with_suffix('.geojson.part'); tempout.parent.mkdir(parents=True,exist_ok=True)
  tempwater=WATER_OUT.with_suffix('.geojson.part')
- with tempout.open('w',encoding='utf-8',newline='') as out, tempwater.open('w',encoding='utf-8',newline='') as water_out:
-  handler=RoadExtractor(state,out,water_out)
+ tempplaces=PLACES_OUT.with_suffix('.geojson.part')
+ with tempout.open('w',encoding='utf-8',newline='') as out, tempwater.open('w',encoding='utf-8',newline='') as water_out, tempplaces.open('w',encoding='utf-8',newline='') as places_out:
+  handler=RoadExtractor(state,out,water_out,places_out)
   idx=f'sparse_file_array,{INDEX}'
   print('Scanning PBF with disk-backed sparse node-location index; matching highway ways to state boundary.',flush=True)
   handler.apply_file(str(PBF),locations=True,idx=idx)
-  out.write('\n]}'); water_out.write('\n]}')
+  out.write('\n]}'); water_out.write('\n]}'); places_out.write('\n]}')
  tempout.replace(OUT)
  tempwater.replace(WATER_OUT)
- m={'generated_utc':datetime.now(timezone.utc).isoformat(),'source':'OpenStreetMap contributors via Geofabrik Central Zone extract','source_url':meta['source_url'],'latest_url_alias':meta['latest_alias'],'source_license':'Open Database License 1.0 (ODbL); attribution and derived-database share-alike apply','attribution':'© OpenStreetMap contributors','region_outline_url':REGION_URL,'region_outline_sha256':hashlib.sha256(region_bytes).hexdigest(),'region_extent_coverage_of_state':region_coverage,'extract_last_modified':meta['last_modified'],'extract_etag':meta['etag'],'extract_bytes':meta['bytes'],'extract_sha256':meta['sha256'],'extract_path':meta['path'],'state_boundary_path':str(STATE.relative_to(ROOT)),'output_path':str(OUT.relative_to(ROOT)),'output_sha256':sha256(OUT),'output_bytes':OUT.stat().st_size,'output_feature_count':handler.intersecting_ways,'output_geometry':'full OSM way geometry for ways whose line intersects the state boundary (may extend beyond state at endpoints); source OSM node IDs retained for graph topology','total_highway_ways_scanned':handler.total_highway_ways,'highway_ways_intersecting_state':handler.intersecting_ways,'ways_with_missing_locations':handler.invalid_or_missing_location,'waterway_output_path':str(WATER_OUT.relative_to(ROOT)),'waterway_output_sha256':sha256(WATER_OUT),'waterway_output_bytes':WATER_OUT.stat().st_size,'waterway_feature_count':handler.intersecting_waterways,'total_waterway_ways_scanned':handler.total_waterway_ways,'waterways_intersecting_state':handler.intersecting_waterways,'waterways_with_missing_locations':handler.waterway_missing_locations,'node_index':'sparse_file_array disk-backed','notes':'Road inclusion is based on OSM highway tags; this is not a completeness-certified government road inventory. Waterways are volunteered mapped features; missing OSM waterways are not equivalent to absence of rivers. Filter road access restrictions before driving routes.'}
+ tempplaces.replace(PLACES_OUT)
+ m={'generated_utc':datetime.now(timezone.utc).isoformat(),'source':'OpenStreetMap contributors via Geofabrik Central Zone extract','source_url':meta['source_url'],'latest_url_alias':meta['latest_alias'],'source_license':'Open Database License 1.0 (ODbL); attribution and derived-database share-alike apply','attribution':'© OpenStreetMap contributors','region_outline_url':REGION_URL,'region_outline_sha256':hashlib.sha256(region_bytes).hexdigest(),'region_extent_coverage_of_state':region_coverage,'extract_last_modified':meta['last_modified'],'extract_etag':meta['etag'],'extract_bytes':meta['bytes'],'extract_sha256':meta['sha256'],'extract_path':meta['path'],'state_boundary_path':str(STATE.relative_to(ROOT)),'output_path':str(OUT.relative_to(ROOT)),'output_sha256':sha256(OUT),'output_bytes':OUT.stat().st_size,'output_feature_count':handler.intersecting_ways,'output_geometry':'full OSM way geometry for ways whose line intersects the state boundary (may extend beyond state at endpoints); source OSM node IDs retained for graph topology','places_output_path':str(PLACES_OUT.relative_to(ROOT)),'places_output_sha256':sha256(PLACES_OUT),'places_output_bytes':PLACES_OUT.stat().st_size,'places_feature_count':handler.intersecting_places,'places_included_types':sorted(PLACE_TYPES),'places_geometry':'named OSM place nodes inside the OSM-derived state boundary; no external geocoder results are cached','total_highway_ways_scanned':handler.total_highway_ways,'highway_ways_intersecting_state':handler.intersecting_ways,'ways_with_missing_locations':handler.invalid_or_missing_location,'waterway_output_path':str(WATER_OUT.relative_to(ROOT)),'waterway_output_sha256':sha256(WATER_OUT),'waterway_output_bytes':WATER_OUT.stat().st_size,'waterway_feature_count':handler.intersecting_waterways,'total_waterway_ways_scanned':handler.total_waterway_ways,'waterways_intersecting_state':handler.intersecting_waterways,'waterways_with_missing_locations':handler.waterway_missing_locations,'node_index':'sparse_file_array disk-backed','notes':'Road inclusion is based on OSM highway tags; this is not a completeness-certified government road inventory. Waterways are volunteered mapped features; missing OSM waterways are not equivalent to absence of rivers. Filter road access restrictions before driving routes.'}
  m['coordinate_reference_system']='EPSG:4326; GeoJSON longitude/latitude'
  MANIFEST.write_text(json.dumps(m,indent=2,ensure_ascii=False),encoding='utf-8')
- print(json.dumps({k:m[k] for k in ('extract_bytes','extract_last_modified','output_bytes','total_highway_ways_scanned','highway_ways_intersecting_state','ways_with_missing_locations','output_sha256','waterway_output_bytes','total_waterway_ways_scanned','waterways_intersecting_state','waterways_with_missing_locations','waterway_output_sha256')},indent=2),flush=True)
+ print(json.dumps({k:m[k] for k in ('extract_bytes','extract_last_modified','output_bytes','total_highway_ways_scanned','highway_ways_intersecting_state','ways_with_missing_locations','output_sha256','places_output_bytes','places_feature_count','places_output_sha256','waterway_output_bytes','total_waterway_ways_scanned','waterways_intersecting_state','waterways_with_missing_locations','waterway_output_sha256')},indent=2),flush=True)
 if __name__=='__main__':
  if '--download-only' in sys.argv[1:]:
   print(json.dumps(download(),indent=2),flush=True)
