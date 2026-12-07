@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib,json,urllib.request
+import hashlib,json,urllib.request,urllib.error,urllib.parse,re
 import concurrent.futures,shutil,time
 import os
 import sys
@@ -17,7 +17,7 @@ REGION=ROOT/'data/raw/osm/central-zone.geojson'
 OUT=ASSET_ROOT/'data/processed/uttarakhand_osm_road_ways.geojson'
 WATER_OUT=ASSET_ROOT/'data/processed/uttarakhand_osm_waterways.geojson'
 MANIFEST=ASSET_ROOT/'data_sources/osm_roads_manifest.json'
-URL='https://download.geofabrik.de/asia/india/central-zone-latest.osm.pbf'
+URL='https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf'
 REGION_URL='https://download.geofabrik.de/asia/india/central-zone.geojson'
 
 def sha256(path:Path)->str:
@@ -26,11 +26,46 @@ def sha256(path:Path)->str:
   for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
  return h.hexdigest()
 
+def secure_geofabrik_url(location:str)->str:
+ parsed=urllib.parse.urlsplit(location)
+ if parsed.hostname!='download.geofabrik.de' or parsed.scheme not in {'http','https'}:
+  raise RuntimeError('Geofabrik redirect host is not allowlisted.')
+ if not re.fullmatch(r'/asia/india/central-zone/central-zone-\d{6}\.osm\.pbf',parsed.path):
+  raise RuntimeError('Geofabrik redirect did not identify a dated Central Zone extract.')
+ return urllib.parse.urlunsplit(('https',parsed.netloc,parsed.path,'',''))
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,req,fp,code,msg,headers,newurl):
+  return None
+
+def resolve_download()->tuple[str,dict]:
+ req=urllib.request.Request(URL,method='HEAD',headers={'User-Agent':'SafeYatra-Uttarakhand/0.1'})
+ opener=urllib.request.build_opener(_NoRedirect())
+ try:
+  response=opener.open(req,timeout=60)
+ except urllib.error.HTTPError as response:
+  if response.code not in {301,302,307,308}:
+   raise
+  download_url=secure_geofabrik_url(response.headers.get('Location',''))
+  response.close()
+ else:
+  download_url=response.geturl()
+  response.close()
+ req=urllib.request.Request(download_url,method='HEAD',headers={'User-Agent':'SafeYatra-Uttarakhand/0.1'})
+ with urllib.request.urlopen(req,timeout=60) as response:
+  if response.status!=200:
+   raise RuntimeError(f'Geofabrik HTTPS extract returned HTTP {response.status}.')
+  expected=int(response.headers.get('Content-Length','0'))
+  if expected<=0:
+   raise RuntimeError('Geofabrik extract response omitted its content length.')
+  metadata={'last_modified':response.headers.get('Last-Modified',''),
+            'etag':response.headers.get('ETag','').strip('"'),'bytes':expected,
+            'source_url':download_url,'latest_alias':URL}
+ return download_url,metadata
+
 def download()->dict:
  PBF.parent.mkdir(parents=True,exist_ok=True)
- req=urllib.request.Request(URL,method='HEAD',headers={'User-Agent':'SafeYatra-Uttarakhand/0.1'})
- with urllib.request.urlopen(req,timeout=60) as response:
-  expected=int(response.headers.get('Content-Length','0')); meta={'last_modified':response.headers.get('Last-Modified',''),'etag':response.headers.get('ETag','').strip('"'),'bytes':expected}
+ source_url,meta=resolve_download(); expected=meta['bytes']
  if PBF.exists() and PBF.stat().st_size!=expected:
   raise RuntimeError('Existing PBF size differs from current Geofabrik extract; refusing to overwrite an existing source input.')
  if not PBF.exists():
@@ -45,7 +80,7 @@ def download()->dict:
    for attempt in range(4):
     headers={'User-Agent':'SafeYatra-Uttarakhand/0.1 (OSM data ingest)','Range':f'bytes={start}-{end}'}
     if meta['etag']: headers['If-Match']=f'"{meta["etag"]}"'
-    req=urllib.request.Request(URL,headers=headers)
+    req=urllib.request.Request(source_url,headers=headers)
     try:
      with urllib.request.urlopen(req,timeout=180) as response:
       content_range=response.headers.get('Content-Range','')
@@ -131,7 +166,7 @@ def main():
   out.write('\n]}'); water_out.write('\n]}')
  tempout.replace(OUT)
  tempwater.replace(WATER_OUT)
- m={'generated_utc':datetime.now(timezone.utc).isoformat(),'source':'OpenStreetMap contributors via Geofabrik Central Zone extract','source_url':URL,'source_license':'Open Database License 1.0 (ODbL); attribution and derived-database share-alike apply','attribution':'© OpenStreetMap contributors','region_outline_url':REGION_URL,'region_outline_sha256':hashlib.sha256(region_bytes).hexdigest(),'region_extent_coverage_of_state':region_coverage,'extract_last_modified':meta['last_modified'],'extract_etag':meta['etag'],'extract_bytes':meta['bytes'],'extract_sha256':meta['sha256'],'extract_path':meta['path'],'state_boundary_path':str(STATE.relative_to(ROOT)),'output_path':str(OUT.relative_to(ROOT)),'output_sha256':sha256(OUT),'output_bytes':OUT.stat().st_size,'output_feature_count':handler.intersecting_ways,'output_geometry':'full OSM way geometry for ways whose line intersects the state boundary (may extend beyond state at endpoints); source OSM node IDs retained for graph topology','total_highway_ways_scanned':handler.total_highway_ways,'highway_ways_intersecting_state':handler.intersecting_ways,'ways_with_missing_locations':handler.invalid_or_missing_location,'waterway_output_path':str(WATER_OUT.relative_to(ROOT)),'waterway_output_sha256':sha256(WATER_OUT),'waterway_output_bytes':WATER_OUT.stat().st_size,'waterway_feature_count':handler.intersecting_waterways,'total_waterway_ways_scanned':handler.total_waterway_ways,'waterways_intersecting_state':handler.intersecting_waterways,'waterways_with_missing_locations':handler.waterway_missing_locations,'node_index':'sparse_file_array disk-backed','notes':'Road inclusion is based on OSM highway tags; this is not a completeness-certified government road inventory. Waterways are volunteered mapped features; missing OSM waterways are not equivalent to absence of rivers. Filter road access restrictions before driving routes.'}
+ m={'generated_utc':datetime.now(timezone.utc).isoformat(),'source':'OpenStreetMap contributors via Geofabrik Central Zone extract','source_url':meta['source_url'],'latest_url_alias':meta['latest_alias'],'source_license':'Open Database License 1.0 (ODbL); attribution and derived-database share-alike apply','attribution':'© OpenStreetMap contributors','region_outline_url':REGION_URL,'region_outline_sha256':hashlib.sha256(region_bytes).hexdigest(),'region_extent_coverage_of_state':region_coverage,'extract_last_modified':meta['last_modified'],'extract_etag':meta['etag'],'extract_bytes':meta['bytes'],'extract_sha256':meta['sha256'],'extract_path':meta['path'],'state_boundary_path':str(STATE.relative_to(ROOT)),'output_path':str(OUT.relative_to(ROOT)),'output_sha256':sha256(OUT),'output_bytes':OUT.stat().st_size,'output_feature_count':handler.intersecting_ways,'output_geometry':'full OSM way geometry for ways whose line intersects the state boundary (may extend beyond state at endpoints); source OSM node IDs retained for graph topology','total_highway_ways_scanned':handler.total_highway_ways,'highway_ways_intersecting_state':handler.intersecting_ways,'ways_with_missing_locations':handler.invalid_or_missing_location,'waterway_output_path':str(WATER_OUT.relative_to(ROOT)),'waterway_output_sha256':sha256(WATER_OUT),'waterway_output_bytes':WATER_OUT.stat().st_size,'waterway_feature_count':handler.intersecting_waterways,'total_waterway_ways_scanned':handler.total_waterway_ways,'waterways_intersecting_state':handler.intersecting_waterways,'waterways_with_missing_locations':handler.waterway_missing_locations,'node_index':'sparse_file_array disk-backed','notes':'Road inclusion is based on OSM highway tags; this is not a completeness-certified government road inventory. Waterways are volunteered mapped features; missing OSM waterways are not equivalent to absence of rivers. Filter road access restrictions before driving routes.'}
  m['coordinate_reference_system']='EPSG:4326; GeoJSON longitude/latitude'
  MANIFEST.write_text(json.dumps(m,indent=2,ensure_ascii=False),encoding='utf-8')
  print(json.dumps({k:m[k] for k in ('extract_bytes','extract_last_modified','output_bytes','total_highway_ways_scanned','highway_ways_intersecting_state','ways_with_missing_locations','output_sha256','waterway_output_bytes','total_waterway_ways_scanned','waterways_intersecting_state','waterways_with_missing_locations','waterway_output_sha256')},indent=2),flush=True)

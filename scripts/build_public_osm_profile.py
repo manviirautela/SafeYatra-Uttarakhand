@@ -12,6 +12,16 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSET_ROOT = Path(os.environ.get("SAFETYATRA_ASSET_ROOT", ROOT / "data/external/public-osm")).resolve()
 
 
+def cleanup_created_path(path: Path, existed_before_build: bool) -> None:
+    """Remove this build's temporary file or directory, preserving pre-existing inputs."""
+    if existed_before_build:
+        return
+    if path.is_dir():
+        shutil.rmtree(path)
+    elif path.exists():
+        path.unlink()
+
+
 def main() -> None:
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
     # On a clean deployment build the large regional PBF and sparse node index
@@ -39,8 +49,7 @@ def main() -> None:
         if not had_inputs[path]:
             path.unlink(missing_ok=True)
     for path in (node_index, download_parts):
-        if not had_inputs[path] and path.is_dir():
-            shutil.rmtree(path)
+        cleanup_created_path(path, had_inputs[path])
     notice = """SafeYatra Uttarakhand public OSM route profile\n\nThis asset database contains OpenStreetMap administrative boundaries, road ways and a routable graph derived from the Geofabrik Central Zone extract. © OpenStreetMap contributors. The OSM-derived database is made available under the Open Database License 1.0 (ODbL); see https://opendatacommons.org/licenses/odbl/1-0/.\n\nThe build manifests in data_sources record source extract version/checksum and output checksums. The administrative relations are community contributed and are not official cadastral boundaries. Road coverage, access tags and geometry may be incomplete or outdated.\n\nSafeYatra application code and non-OSM assets are separate works; no landslide inventory, AHP raster, accident statistics, or non-OSM risk score is included in this asset root.\n"""
     (ASSET_ROOT / "ODBL-NOTICE.txt").write_text(notice, encoding="utf-8")
     print(f"Public OSM-only asset profile built at {ASSET_ROOT}")

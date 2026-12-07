@@ -89,7 +89,8 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
 
     @app.get("/service-worker.js")
     def service_worker():
-        response = Response((ROOT / "static/service-worker.js").read_text(encoding="utf-8"), mimetype="application/javascript")
+        worker_name = "public-service-worker.js" if deployment_profile == "public-osm" else "service-worker.js"
+        response = Response((ROOT / "static" / worker_name).read_text(encoding="utf-8"), mimetype="application/javascript")
         response.headers["Service-Worker-Allowed"] = "/"
         response.headers["Cache-Control"] = "no-cache"
         return response

@@ -23,6 +23,36 @@ def test_render_blueprint_installs_src_package_and_uses_filtered_branch():
     assert "pip install -e ." in blueprint
 
 
+def test_geofabrik_redirect_is_upgraded_to_allowlisted_https_url():
+    from scripts.extract_osm_roads import secure_geofabrik_url
+
+    assert secure_geofabrik_url(
+        "http://download.geofabrik.de/asia/india/central-zone/central-zone-261206.osm.pbf"
+    ) == "https://download.geofabrik.de/asia/india/central-zone/central-zone-261206.osm.pbf"
+    with pytest.raises(RuntimeError, match="not allowlisted"):
+        secure_geofabrik_url("http://example.invalid/central-zone-261206.osm.pbf")
+
+
+def test_public_builder_removes_created_temp_files_but_preserves_existing_inputs(tmp_path):
+    from scripts.build_public_osm_profile import cleanup_created_path
+
+    generated_file = tmp_path / "created-index"
+    generated_file.write_text("temporary")
+    cleanup_created_path(generated_file, existed_before_build=False)
+    assert not generated_file.exists()
+
+    generated_dir = tmp_path / "created-download-parts"
+    generated_dir.mkdir()
+    (generated_dir / "part").write_text("temporary")
+    cleanup_created_path(generated_dir, existed_before_build=False)
+    assert not generated_dir.exists()
+
+    existing_file = tmp_path / "developer-input"
+    existing_file.write_text("keep")
+    cleanup_created_path(existing_file, existed_before_build=True)
+    assert existing_file.read_text() == "keep"
+
+
 def _profile_root(tmp_path):
     processed = tmp_path / "data/processed"
     processed.mkdir(parents=True)
@@ -48,6 +78,11 @@ def test_public_osm_profile_only_serves_limited_route_shell(tmp_path, monkeypatc
     assert health["provisional_ahp_layer_available"] is False
     assert client.get("/api/search?q=Sample%20District").get_json()["results"][0]["kind"] == "district"
     assert client.get("/api/osm-assets").get_json()["available"] is False
+    worker = client.get("/service-worker.js")
+    assert worker.status_code == 200
+    assert b"/static/public-app.js" in worker.data
+    assert b"/static/app.js" not in worker.data
+    assert b"/api/analytics" not in worker.data
 
 
 def test_public_osm_profile_exposes_only_allowlisted_odbl_downloads(tmp_path, monkeypatch):

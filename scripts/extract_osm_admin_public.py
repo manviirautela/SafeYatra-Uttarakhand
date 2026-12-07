@@ -92,7 +92,7 @@ def main() -> None:
     manifest = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "source": "OpenStreetMap contributors via Geofabrik Central Zone regional PBF",
-        "source_url": "https://download.geofabrik.de/asia/india/central-zone-latest.osm.pbf",
+        "source_url": "https://download.geofabrik.de/asia/india/central-zone/central-zone-latest.osm.pbf",
         "license": "Open Database License 1.0 (ODbL); attribution and derived-database share-alike apply",
         "attribution": "© OpenStreetMap contributors",
         "coordinate_reference_system": "EPSG:4326; GeoJSON longitude/latitude",
