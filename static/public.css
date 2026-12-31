@@ -31,3 +31,30 @@
   .public-profile .search-row input { min-height: 44px; }
   .public-profile .search-button, .public-profile .mode-button, .public-profile .secondary-button { min-height: 44px; }
 }
+
+/* Chamoli navigation canvas and floating directions sheet. */
+.public-exposure-profile { font-family: Roboto, Arial, sans-serif; color: #202124; }
+.public-exposure-profile .layout { display: block; }
+.public-exposure-profile .map-shell { position: fixed; inset: 0; min-height: 0; }
+.public-exposure-profile .topbar, .public-exposure-profile .panel {
+  position: fixed; left: 12px; width: min(390px, calc(100% - 24px)); z-index: 600;
+  background: white; border-radius: 16px; box-shadow: 0 2px 10px #20212438; color: #202124;
+}
+.public-exposure-profile .topbar { top: max(12px, env(safe-area-inset-top)); height: auto; min-height: 60px; padding: 8px 12px; flex-wrap: wrap; gap: 6px; }
+.public-exposure-profile .brand small { color: #5f6368; }
+.public-exposure-profile .panel { top: calc(max(12px, env(safe-area-inset-top)) + 96px); bottom: 14px; max-height: none; padding: 14px; }
+.public-exposure-profile .panel[hidden] { display: none; }
+.public-exposure-profile .notice { order: 1; }
+.public-exposure-profile footer { order: 2; }
+.public-exposure-profile summary { cursor: pointer; font-weight: 600; padding: 6px; }
+.public-exposure-profile .layer-card:not([open]) { display: block; min-width: auto; width: auto; }
+.public-exposure-profile .search-button, .public-exposure-profile .mode-button.selected, #maps-link { background: #1a73e8; color: white; border-radius: 22px; }
+#maps-link { display: inline-block; padding: 12px 18px; text-decoration: none; margin-top: 10px; }
+#route-title { margin: 0 0 16px; font-size: 22px; }
+.public-exposure-profile .leaflet-top.leaflet-left { top: auto; bottom: 42px; left: auto; right: 12px; }
+@media (max-width: 800px) {
+  .public-exposure-profile .panel { top: auto; bottom: 0; left: 0; width: 100%; max-height: 45dvh; border-radius: 20px 20px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .public-exposure-profile .layer-card { top: 115px; right: 10px; bottom: auto; max-height: 28dvh; }
+  .public-exposure-profile .map-shell { bottom: 45dvh; }
+  .public-exposure-profile:has(.panel[hidden]) .map-shell { bottom: 0; }
+}

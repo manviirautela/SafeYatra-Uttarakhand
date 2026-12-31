@@ -14,7 +14,34 @@
   const ahpLayer = L.tileLayer('/tiles/ahp/{z}/{x}/{y}.png', { minZoom: 5, maxZoom: 15, opacity: 0.6 });
 
   function notify(message) { $('toast').textContent = message; $('toast').classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 6500); }
+  $('directions-toggle').addEventListener('click', (event) => {
+    const panel = $('directions-panel');
+    panel.hidden = !panel.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+    map.invalidateSize();
+  });
+
+  function plannerPadding() {
+    const panel = $('directions-panel');
+    return [window.innerWidth > 800 && !panel.hidden ? panel.offsetWidth + 20 : 0, 70];
+  }
+
+  function updateMapsLink(route) {
+    const geometry = route.geometry;
+    const points = geometry.type === 'MultiLineString' ? geometry.coordinates.flat() : geometry.coordinates;
+    if (points.length < 2) return;
+    const latLng = ([lon, lat]) => lat + ',' + lon;
+    const params = new URLSearchParams({api: '1', travelmode: 'driving', origin: latLng(points[0]), destination: latLng(points.at(-1))});
+    const count = Math.min(3, points.length - 2);
+    const via = Array.from({length: count}, (_, i) => latLng(points[Math.round((i + 1) * (points.length - 1) / (count + 1))]));
+    if (via.length) params.set('waypoints', via.join('|'));
+    $('maps-link').href = 'https://www.google.com/maps/dir/?' + params;
+    $('maps-handoff').hidden = false;
+  }
+
   function clearRoute(message) {
+    $('maps-handoff').hidden = true;
+    $('maps-link').removeAttribute('href');
     ++requestId; clearTimeout(calcTimer); routeController?.abort(); routeController = null;
     routeLayer.clearLayers(); routeLines.clear(); routeChoices = []; selectedRouteId = null;
     $('route-cards').replaceChildren(); $('route-distance').textContent = ''; $('route-exposure').textContent = ''; $('route-warnings').textContent = '';
@@ -47,6 +74,7 @@
   function selectRoute(id) {
     const selected = routeChoices.find((r) => r.id === id); if (!selected) return;
     selectedRouteId = id;
+    updateMapsLink(selected);
     routeLines.forEach((line, routeId) => {
       const route = routeChoices.find((r) => r.id === routeId);
       const eligibleGreen = routeId !== 'shortest' && route.comparison_is_lower_exposure;
@@ -78,7 +106,7 @@
     }
     if (routeChoices.length) {
       const bounds = L.latLngBounds(); routeLines.forEach((line) => { if (line.getBounds().isValid()) bounds.extend(line.getBounds()); });
-      if (bounds.isValid()) map.fitBounds(bounds.pad(0.12), { maxZoom: 12 }); selectRoute(routeChoices[0].id);
+      if (bounds.isValid()) map.fitBounds(bounds.pad(0.12), { maxZoom: 12, paddingTopLeft: plannerPadding() }); selectRoute(routeChoices[0].id);
     }
   }
   async function calculateRoute() {
@@ -144,7 +172,7 @@
   window.addEventListener('online', () => $('offline-banner').classList.add('hidden')); window.addEventListener('offline', () => $('offline-banner').classList.remove('hidden')); if (!navigator.onLine) $('offline-banner').classList.remove('hidden');
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && routeController) { routeController.abort(); clearRoute('Route request cancelled.'); } });
 
-  fetch('/api/boundaries').then((r) => r.json()).then((d) => { stateLayer.addData(d.state); stateGeometryData = d.state?.features?.[0]?.geometry || null; districtLayer.addData(d.districts); map.fitBounds(stateLayer.getBounds().pad(0.04)); for (const f of d.districts.features || []) { const name = districtName(f); if (name === 'District') continue; const opt = document.createElement('option'); opt.value = name; opt.textContent = name; $('district-select').append(opt); } $('map-status').textContent = 'OSM boundaries loaded. Select route endpoints to compare candidates.'; }).catch(() => { $('map-status').textContent = 'OSM boundary data are unavailable.'; });
+  fetch('/api/boundaries').then((r) => r.json()).then((d) => { stateLayer.addData(d.state); stateGeometryData = d.state?.features?.[0]?.geometry || null; districtLayer.addData(d.districts); map.fitBounds(stateLayer.getBounds().pad(0.04), {paddingTopLeft: plannerPadding()}); for (const f of d.districts.features || []) { const name = districtName(f); if (name === 'District') continue; const opt = document.createElement('option'); opt.value = name; opt.textContent = name; $('district-select').append(opt); } $('map-status').textContent = 'OSM boundaries loaded. Select route endpoints to compare candidates.'; }).catch(() => { $('map-status').textContent = 'OSM boundary data are unavailable.'; });
   fetch('/api/ahp').then((r) => r.json()).then((d) => { if (!d.available) throw new Error(); $('map-status').textContent = 'Terrain-only AHP candidate available; provisional and not independently validated.'; }).catch(() => { $('toggle-ahp').disabled = true; notify('The candidate susceptibility raster is not available in this asset package.'); });
   fetch('/api/road-exposure-districts').then((r) => r.json()).then((d) => { if (!d.available) throw new Error(d.message); const table = document.createElement('table'); table.innerHTML = '<thead><tr><th>District</th><th>Road km</th><th>Mapped %</th><th>Unknown %</th><th>High / very high % of mapped</th></tr></thead>'; const body = document.createElement('tbody'); for (const row of d.districts || []) { const tr = document.createElement('tr'); for (const value of [row.district, Number(row.road_length_km).toFixed(0), Number(row.mapped_coverage_pct).toFixed(1), Number(row.unknown_coverage_pct).toFixed(1), row.high_very_high_pct_of_mapped_length == null ? 'Unknown' : Number(row.high_very_high_pct_of_mapped_length).toFixed(1)]) { const td = document.createElement('td'); td.textContent = value; tr.append(td); } body.append(tr); } table.append(body); $('district-summary').replaceChildren(table); }).catch((e) => { $('district-summary').textContent = e.message || 'Exposure summary unavailable.'; });
   renderSaved(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(() => {});

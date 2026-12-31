@@ -116,7 +116,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
     @app.get("/manifest.webmanifest")
     def pwa_manifest():
         description = "OSM route preview for Uttarakhand; route search requires internet." if deployment_profile == "public-osm" else "Experimental terrain exposure-aware route comparison for Uttarakhand." if public_exposure else "Research mapping and route comparison for Uttarakhand"
-        return Response(json.dumps({"id": "/", "name": "SafeYatra Uttarakhand", "short_name": "SafeYatra", "description": description, "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#eef3f1", "theme_color": "#123c47", "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}), mimetype="application/manifest+json")
+        return Response(json.dumps({"id": "/", "name": "SafeYatra Uttarakhand", "short_name": "SafeYatra", "description": description, "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#eef3f1", "theme_color": "#174ea6" if public_exposure else "#123c47", "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}), mimetype="application/manifest+json")
 
     @app.get("/service-worker.js")
     def service_worker():
