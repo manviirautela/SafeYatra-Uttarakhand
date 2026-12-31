@@ -24,8 +24,8 @@ def test_public_exposure_profile_uses_sanitized_shell_and_excludes_unlicensed_re
     client = create_app(_profile_root(tmp_path), secret_key="public-exposure-test").test_client()
     page = client.get("/")
     assert page.status_code == 200
-    assert b"Compare mapped exposure" in page.data
-    assert b"experimental terrain" in page.data.lower()
+    assert b'id="directions-panel"' in page.data
+    assert b"about mapped exposure" in page.data.lower()
     assert b"NASA historical reports" not in page.data
     assert b"Road accident statistics" not in page.data
     assert b"Optional account sync" not in page.data

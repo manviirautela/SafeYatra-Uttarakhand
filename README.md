@@ -12,7 +12,7 @@ The existing OSM-only deployment is kept as the rollback target until the exposu
 - Continuous browser GPS tracking, spoken directions, and automatic off-route recalculation.
 - Route-corridor weather estimates from Open-Meteo.
 - Installable PWA with limited offline interface support; route calculations, new searches and fresh weather require an internet connection.
-- Supabase PostgreSQL accounts, saved places, saved routes and search history. Account credentials and database connection strings belong in the hosting environment only.
+- PostgreSQL accounts, saved places, saved routes and search history. Account credentials and database connection strings belong in the hosting environment only.
 
 Routes are not guaranteed safe. The public AHP model is a provisional relative index; it is not a probability, a validated landslide forecast, an official warning, or a road-closure feed. GPS and weather functionality depends on device permission, connectivity, external browser APIs and third-party availability. No accident or historical inventory is included in this publication profile.
 
@@ -37,7 +37,7 @@ Factors are slope, elevation, and slope aspect from the same Copernicus DSM. The
 
 Flask serves the Leaflet interface, PWA, raster tiles, location search, route comparison, weather and authentication APIs. A compact OSM graph supports distance-optimal and exposure-weighted searches. The external susceptibility raster remains an independent scientific layer; OSM source assets remain under ODbL and are downloadable. Route exposure uses request-specific weights, explicit unknown coverage and the same metrics shown on the selected route.
 
-SQLAlchemy models and Alembic migrations define `users`, `saved_places`, `saved_routes` and `search_history`. Supabase PostgreSQL stores persistent account data; the existing separate Supabase project and Render service variables are reused. Production credentials are not stored in this repository. Render runs one Gunicorn worker with bounded threads to control memory.
+SQLAlchemy models and Alembic migrations define `users`, `saved_places`, `saved_routes` and `search_history`. The statewide Supabase database is the migration source. The separate Neon Free target has the matching schema and restricted runtime role. See the [database architecture, ER diagram and cutover report](docs/NEON_MIGRATION.md). Production credentials are not stored in this repository. Render runs one Gunicorn worker with bounded threads to control memory.
 
 ## Local setup
 
@@ -57,7 +57,7 @@ For local QA only, `python scripts/build_public_exposure_candidate.py --reuse-os
 
 ## Deployment
 
-The release configuration targets the existing Render Free service and existing Supabase database. The Render service must use `release/public-exposure`, set `SAFETYATRA_PROFILE=public-exposure` and `SAFETYATRA_ASSET_ROOT=data/external/public-exposure-geoboundaries`, and keep its existing `DATABASE_URL` and `SECRET_KEY` environment values. No paid service or database is created. Do not switch the service until a clean build succeeds; if deployment checks fail, return it to `release/public-osm`.
+The release configuration targets the existing Render Free service and uses the existing source database until verified cutover to Neon. The Render service must use `release/public-exposure`, set `SAFETYATRA_PROFILE=public-exposure` and `SAFETYATRA_ASSET_ROOT=data/external/public-exposure-geoboundaries`, and keep its existing `DATABASE_URL` and `SECRET_KEY` environment values. No paid service or database is created. Do not switch the service until a clean build succeeds; if deployment checks fail, return it to `release/public-osm`.
 
 See [Deployment](docs/DEPLOYMENT.md), [Supabase setup](docs/SUPABASE_HOSTED_SETUP.md), and [PWA/navigation details](docs/ADVANCED_NAVIGATION_WEATHER.md).
 

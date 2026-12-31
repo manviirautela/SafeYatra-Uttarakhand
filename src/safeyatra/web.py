@@ -77,6 +77,9 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
     if deployment_profile == "academic" and nasa_inventory_path.exists():
         nasa_inventory_fc = json.loads(nasa_inventory_path.read_text(encoding="utf-8"))
 
+    places_path = root / "data/processed/uttarakhand_osm_places.geojson"
+    places_fc = json.loads(places_path.read_text(encoding="utf-8")) if places_path.is_file() and state_geom is not None else None
+
     engine: CompactRouteEngine | None = None
     engine_init_lock = threading.Lock()
     route_semaphore = threading.BoundedSemaphore(1)
@@ -182,6 +185,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
         return jsonify({
             "status": "ready" if state_geom else "boundary_data_unavailable",
             "district_count": len(districts_fc["features"]) if districts_fc else 0,
+            "place_search_index_available": places_path.is_file(),
             "route_graph_available": graph_path.exists() and nodes_path.exists(),
             "provisional_ahp_layer_available": ahp_ready,
             "road_exposure_available": road_exposure_index_path.is_file() and road_exposure_manifest_path.is_file(),
@@ -548,6 +552,43 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             if query.casefold() == name.casefold():
                 point = shape(feature["geometry"]).representative_point()
                 return jsonify({"results": [{"label": f"{name} district", "lat": point.y, "lon": point.x, "kind": "district"}]})
+        local_matches = []
+        query_folded = query.casefold()
+        for feature in (places_fc or {}).get("features", []):
+            props = feature.get("properties", {})
+            names = [props.get("name"), props.get("name:en"), props.get("official_name")]
+            names.extend(str(props.get("alt_name", "")).split(";"))
+            names = [str(name).strip() for name in names if name and str(name).strip()]
+            matches = [name.casefold() for name in names]
+            if not matches or not any(query_folded == name or query_folded in name for name in matches):
+                continue
+            try:
+                lon, lat = map(float, feature["geometry"]["coordinates"][:2])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not state_geom.covers(Point(lon, lat)):
+                continue
+            exact = any(query_folded == name for name in matches)
+            label_name = str(props.get("name:en") or props.get("name") or names[0])
+            local_matches.append((0 if exact else 1, label_name.casefold(), {
+                "label": f"{label_name} ({props.get('place', 'mapped place')})",
+                "lat": lat,
+                "lon": lon,
+                "kind": "place",
+            }))
+        if local_matches:
+            local_matches.sort(key=lambda item: (item[0], item[1]))
+            results = []
+            seen = set()
+            for _, _, item in local_matches:
+                coordinate_key = (round(item["lat"], 6), round(item["lon"], 6))
+                if coordinate_key in seen:
+                    continue
+                seen.add(coordinate_key)
+                results.append(item)
+                if len(results) == 5:
+                    break
+            return jsonify({"results": results, "message": None})
         bounds = state_geom.bounds
         params = {
             "q": query,

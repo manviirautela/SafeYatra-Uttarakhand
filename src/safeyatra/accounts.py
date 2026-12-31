@@ -9,7 +9,9 @@ from flask import jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 try:
-    from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text, create_engine, func, select
+    from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text, create_engine, delete, func, select
+    from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
+    from sqlalchemy.engine import make_url
     from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 except ImportError:  # account APIs stay explicitly disabled without optional DB dependencies
     DeclarativeBase = None
@@ -68,11 +70,17 @@ def integrate_accounts(app, database_url: str | None = None):
             url = "postgresql+psycopg://" + url[len("postgres://"):]
         elif url.startswith("postgresql://"):
             url = "postgresql+psycopg://" + url[len("postgresql://"):]
-        connect_args = {"sslmode": "require"} if url.startswith("postgresql+") else {}
+        connect_args = {"sslmode": make_url(url).query.get("sslmode") if make_url(url).query.get("sslmode") in ("verify-ca", "verify-full") else "require",
+                        "prepare_threshold": None, "connect_timeout": 10} if url.startswith("postgresql+") else {}
         engine = create_engine(url, pool_size=2, max_overflow=0, pool_timeout=10, pool_recycle=300,
-                               pool_pre_ping=True, connect_args=connect_args)
+                               hide_parameters=True, pool_pre_ping=True, connect_args=connect_args)
         factory = sessionmaker(engine, expire_on_commit=False)
     app.extensions["safeyatra_accounts"] = {"engine": engine, "factory": factory, "models": (Base, User, SavedPlace, SavedRoute, SearchHistory)}
+
+    @app.errorhandler(OperationalError)
+    @app.errorhandler(PoolTimeout)
+    def connection_error(_error):
+        return jsonify({"error": "Account storage is temporarily unavailable. Please retry."}), 503
 
     def account_session():
         if factory is None:
@@ -173,6 +181,24 @@ def integrate_accounts(app, database_url: str | None = None):
                 return jsonify({"error": "Selected route geometry is invalid."}), 400
             item = SavedRoute(user_id=uid, start_label=str(body.get("start", "Start"))[:240], end_label=str(body.get("end", "Destination"))[:240], distance_m=distance, route_geojson=__import__("json").dumps(geometry)); db.add(item); db.commit()
             return jsonify({"id": item.id}), 201
+
+    @app.delete("/api/account/places/<int:item_id>", defaults={"kind": "places"})
+    @app.delete("/api/account/routes/<int:item_id>", defaults={"kind": "routes"})
+    def delete_saved_item(kind, item_id):
+        if factory is None:
+            return unavailable()
+        uid = session.get("user_id")
+        if uid is None:
+            return jsonify({"error": "Sign in to delete saved items."}), 401
+        if not csrf_valid():
+            return jsonify({"error": "CSRF token is missing or invalid."}), 403
+        model = SavedPlace if kind == "places" else SavedRoute
+        with account_session() as db:
+            result = db.execute(delete(model).where(model.id == item_id, model.user_id == uid))
+            if not result.rowcount:
+                return jsonify({"error": "Saved item not found."}), 404
+            db.commit()
+        return "", 204
 
     @app.route("/api/account/search-history", methods=["GET", "POST"])
     def account_search_history():
