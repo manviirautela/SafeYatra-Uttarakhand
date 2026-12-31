@@ -3,16 +3,16 @@ services:
     name: safeyatra-uttarakhand-osm
     runtime: python
     plan: free
-    branch: release/public-osm
+    branch: release/public-exposure
     autoDeploy: false
-    buildCommand: python -m pip install --upgrade pip && pip install -r requirements-public.txt && pip install -e . && python scripts/build_public_osm_profile.py
+    buildCommand: python -m pip install --upgrade pip && pip install -r requirements-public.txt && pip install -e . && python scripts/build_public_exposure_candidate.py
     startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 90 app:app
     healthCheckPath: /api/health
     envVars:
       - key: SAFETYATRA_PROFILE
-        value: public-osm
+        value: public-exposure
       - key: SAFETYATRA_ASSET_ROOT
-        value: data/external/public-osm
+        value: data/external/public-exposure-geoboundaries
       - key: FLASK_ENV
         value: production
       - key: SECRET_KEY

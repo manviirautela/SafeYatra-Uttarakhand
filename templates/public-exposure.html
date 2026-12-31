@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#174ea6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="{{ url_for('static', filename='icons/icon-192.png') }}" type="image/png">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <title>SafeYatra Uttarakhand</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='public.css') }}">
+</head>
+<body class="public-profile public-exposure-profile">
+  <main class="navigation-screen">
+    <section class="map-shell" aria-label="Uttarakhand map">
+      <div id="map" role="application" aria-label="Interactive Uttarakhand map"></div>
+      <div class="map-status" id="map-status">Loading map…</div>
+      <details class="layer-card" aria-label="Map layers">
+        <summary>Layers</summary>
+        <label><input type="checkbox" id="toggle-districts" checked> District boundaries</label>
+        <label><input type="checkbox" id="toggle-ahp"> Susceptibility classes</label>
+        <label class="opacity-control" for="ahp-opacity">Susceptibility opacity <input type="range" id="ahp-opacity" min="20" max="90" value="60"></label>
+        <div class="ahp-legend available" id="ahp-legend"><span><i class="swatch very-low"></i>Very low</span><span><i class="swatch low"></i>Low</span><span><i class="swatch moderate"></i>Moderate</span><span><i class="swatch high"></i>High</span><span><i class="swatch very-high"></i>Very high</span></div>
+        <label><input type="checkbox" id="toggle-road-exposure"> Road exposure</label>
+        <label class="opacity-control" for="road-opacity">Road opacity <input type="range" id="road-opacity" min="20" max="100" value="80"></label>
+        <div class="road-legend hidden" id="road-legend"><span><i class="line-swatch high-line"></i>High mapped overlap</span><span><i class="line-swatch unknown-line"></i>Unknown</span></div>
+      </details>
+      <div class="toast hidden" id="toast" role="alert"></div>
+      <div id="offline-banner" class="offline-banner hidden" role="status">Offline: new route calculations require internet.</div>
+    </section>
+    <header class="topbar">
+      <div class="brand"><img class="brand-mark" src="{{ url_for('static', filename='icons/icon-192.png') }}" alt="SafeYatra" width="40" height="40"><div><strong>SafeYatra</strong><small>Uttarakhand</small></div></div>
+      <div class="header-actions"><button id="install-app" class="secondary-button hidden" type="button">Install</button><button id="locate-me" class="secondary-button" type="button" title="Use your current location">⌖</button><button id="directions-toggle" class="secondary-button" type="button" aria-expanded="true" aria-controls="directions-panel">Directions</button></div>
+    </header>
+    <aside id="directions-panel" class="panel" aria-label="Directions">
+      <section class="route-box">
+        <div class="panel-heading"><h1 id="route-title">Directions</h1><button id="swap-points" class="swap-button" type="button" aria-label="Swap start and destination">⇅</button></div>
+        <div class="search-field"><span class="endpoint-dot start-dot" aria-hidden="true"></span><input id="start-search" type="search" placeholder="Your location" autocomplete="off"><button data-field="start" class="search-button" type="button" aria-label="Search starting point">⌕</button></div>
+        <div class="search-field"><span class="endpoint-dot end-dot" aria-hidden="true"></span><input id="end-search" type="search" placeholder="Choose destination" autocomplete="off"><button data-field="end" class="search-button" type="button" aria-label="Search destination">⌕</button></div>
+        <div id="search-results" class="results" aria-live="polite"></div>
+        <div class="endpoint-actions"><button id="set-start" class="mode-button selected" type="button">Set start on map</button><button id="set-end" class="mode-button" type="button">Set destination on map</button></div>
+        <label class="preference-control" for="exposure-preference">Avoid exposure <input type="range" id="exposure-preference" min="0" max="5" step="0.5" value="2"><span id="preference-value">2</span></label>
+        <div class="route-summary" aria-live="polite"><span id="route-state">Choose a start and destination.</span><strong id="route-distance"></strong><p id="route-exposure" class="route-exposure"></p><p id="route-warnings" class="route-warnings" role="status"></p></div>
+        <div id="route-cards" class="route-cards" aria-live="polite"></div>
+        <div id="maps-handoff" hidden><a id="maps-link" target="_blank" rel="noopener noreferrer">Continue in Google Maps ↗</a></div>
+        <button id="retry-route" class="secondary-button hidden" type="button">Retry route</button>
+        <details class="local-details"><summary>Save on this device</summary><button id="save-route-local" class="secondary-button" type="button">Save selected route</button><button id="save-place-local" class="secondary-button" type="button">Save destination</button><p id="local-saved-items" class="saved-items" aria-live="polite"></p></details>
+      </section>
+      <details class="about-details"><summary>About mapped exposure</summary><p>Routes use mapped roads and an experimental susceptibility model. Exposure values describe available map coverage and are not safety guarantees or real-time forecasts.</p></details>
+      <select id="district-select" class="sr-only" aria-hidden="true"><option value="">All districts</option></select>
+      <div id="district-summary" class="sr-only" aria-hidden="true"></div>
+    </aside>
+  </main>
+  <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='public-exposure.js') }}" defer></script>
+</body>
+</html>

@@ -19,6 +19,7 @@ from .routing import (
     CompactRouteEngine,
     exposure_comparison,
 )
+from .weather import fetch_routes_weather
 
 ROOT = Path(__file__).resolve().parents[2]
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
@@ -44,23 +45,25 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
     state_path = root / "data/processed/uttarakhand_state.geojson"
     districts_path = root / "data/processed/uttarakhand_districts.geojson"
     inventory_path = root / "data/processed/uttarakhand_inventory_points.geojson"
+    nasa_inventory_path = root / "data/processed/uttarakhand_nasa_glc_reports.geojson"
     graph_path = root / "data/processed/uttarakhand_osm_route_graph.npz"
     nodes_path = root / "data/processed/uttarakhand_osm_route_nodes.npz"
-    places_path = root / "data/processed/uttarakhand_osm_places.geojson"
-    ahp_raster_path = root / "data/processed/uttarakhand_ahp_provisional_classes_30m.tif"
-    route_edge_classes_path = root / "data/processed/uttarakhand_route_edge_ahp_classes.npy"
-    road_exposure_index_path = root / "data/processed/uttarakhand_road_exposure.sqlite"
-    road_exposure_manifest_path = root / "data_sources/uttarakhand_road_exposure_manifest.json"
+    public_exposure = deployment_profile == "public-exposure"
+    ahp_raster_path = root / "data/processed/uttarakhand_ahp_terrain_only_classes_30m.tif" if public_exposure else root / "data/processed/uttarakhand_ahp_provisional_classes_30m.tif"
+    route_edge_classes_path = root / "data/processed/uttarakhand_route_edge_terrain_only_classes.npy" if public_exposure else root / "data/processed/uttarakhand_route_edge_ahp_classes.npy"
+    road_exposure_index_path = root / "data/processed/uttarakhand_road_exposure_terrain_only.sqlite" if public_exposure else root / "data/processed/uttarakhand_road_exposure.sqlite"
+    road_exposure_manifest_path = root / "data_sources/uttarakhand_road_exposure_terrain_only_manifest.json" if public_exposure else root / "data_sources/uttarakhand_road_exposure_manifest.json"
     accident_stats_path = root / "data/processed/uttarakhand_official_district_accidents_2023_2024.csv"
-    ahp_manifest_path = root / "data_sources/ahp_provisional_manifest.json"
-    ahp_district_stats_path = root / "reports/ahp_evaluation/district_susceptibility_area.csv"
+    ahp_manifest_path = root / "data_sources/terrain_only_ahp_manifest.json" if public_exposure else root / "data_sources/ahp_provisional_manifest.json"
+    ahp_district_stats_path = root / "reports/district_terrain_only_classes.csv" if public_exposure else root / "reports/ahp_evaluation/district_susceptibility_area.csv"
     ahp_evaluation_path = root / "reports/ahp_evaluation/ahp_evaluation.json"
     predictor_screening_path = root / "reports/feature_screening/feature_screening.json"
     predictor_catalog_path = root / "data_sources/predictor_catalog.json"
     predictor_coverage_path = root / "reports/feature_screening/coverage.json"
     coordinate_uncertainty_path = root / "reports/ahp_evaluation/inventory_coordinate_uncertainty.csv"
     threshold_comparison_path = root / "reports/ahp_evaluation/classification_threshold_comparison.csv"
-    state_fc = districts_fc = inventory_fc = places_fc = state_geom = None
+    state_fc = districts_fc = inventory_fc = state_geom = None
+    nasa_inventory_fc = None
     if state_path.exists() and districts_path.exists():
         import json
 
@@ -71,28 +74,56 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
         import json
 
         inventory_fc = json.loads(inventory_path.read_text(encoding="utf-8"))
-    if places_path.exists():
-        places_fc = json.loads(places_path.read_text(encoding="utf-8"))
+    if deployment_profile == "academic" and nasa_inventory_path.exists():
+        nasa_inventory_fc = json.loads(nasa_inventory_path.read_text(encoding="utf-8"))
+
+    places_path = root / "data/processed/uttarakhand_osm_places.geojson"
+    places_fc = json.loads(places_path.read_text(encoding="utf-8")) if places_path.is_file() and state_geom is not None else None
 
     engine: CompactRouteEngine | None = None
     engine_init_lock = threading.Lock()
     route_semaphore = threading.BoundedSemaphore(1)
+    weather_semaphore = threading.BoundedSemaphore(2)
+    road_district_summary_cache = [None]
+    road_district_summary_lock = threading.Lock()
     geocode_lock = threading.Lock()
     last_geocode = [0.0]
 
     @app.get("/")
     def index():
-        template = "public.html" if deployment_profile == "public-osm" else "index.html"
+        template = "public.html" if deployment_profile == "public-osm" else "public-exposure.html" if public_exposure else "index.html"
         return render_template(template)
+
+    @app.get("/data-notices")
+    def data_notices():
+        notice_path = root / "PUBLIC-DATA-NOTICES.txt" if public_exposure else root / "ODBL-NOTICE.txt"
+        if not notice_path.is_file():
+            return Response("Data notices are unavailable in this profile.", status=404, mimetype="text/plain")
+        return send_file(notice_path, mimetype="text/plain; charset=utf-8", as_attachment=False)
+
+    @app.get("/download/exposure/<asset_name>")
+    def download_exposure_asset(asset_name: str):
+        if not public_exposure:
+            return jsonify({"error": "The exposure asset package is not enabled in this profile."}), 404
+        files = {
+            "susceptibility-classes": root / "data/processed/uttarakhand_ahp_terrain_only_classes_30m.tif",
+            "model-manifest": root / "data_sources/terrain_only_ahp_manifest.json",
+            "class-rating-evidence": root / "data_sources/ahp_class_rating_evidence.csv",
+            "boundary-manifest": root / "data_sources/geoboundaries_boundary_manifest.json",
+        }
+        path = files.get(asset_name)
+        if path is None or not path.is_file():
+            return jsonify({"error": "Requested exposure source asset is unavailable."}), 404
+        return send_file(path, as_attachment=True, download_name=path.name, conditional=True)
 
     @app.get("/manifest.webmanifest")
     def pwa_manifest():
-        description = "OSM route preview for Uttarakhand; route search requires internet." if deployment_profile == "public-osm" else "Research mapping and route comparison for Uttarakhand"
-        return Response(json.dumps({"id": "/", "name": "SafeYatra Uttarakhand", "short_name": "SafeYatra", "description": description, "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#eef3f1", "theme_color": "#123c47", "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}), mimetype="application/manifest+json")
+        description = "OSM route preview for Uttarakhand; route search requires internet." if deployment_profile == "public-osm" else "Experimental terrain exposure-aware route comparison for Uttarakhand." if public_exposure else "Research mapping and route comparison for Uttarakhand"
+        return Response(json.dumps({"id": "/", "name": "SafeYatra Uttarakhand", "short_name": "SafeYatra", "description": description, "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#eef3f1", "theme_color": "#174ea6" if public_exposure else "#123c47", "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}), mimetype="application/manifest+json")
 
     @app.get("/service-worker.js")
     def service_worker():
-        worker_name = "public-service-worker.js" if deployment_profile == "public-osm" else "service-worker.js"
+        worker_name = "public-exposure-service-worker.js" if public_exposure else "public-service-worker.js" if deployment_profile == "public-osm" else "service-worker.js"
         response = Response((ROOT / "static" / worker_name).read_text(encoding="utf-8"), mimetype="application/javascript")
         response.headers["Service-Worker-Allowed"] = "/"
         response.headers["Cache-Control"] = "no-cache"
@@ -108,56 +139,97 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             return jsonify({"valid": False, "error": "State boundary data is not available."}), 503
         return jsonify({"valid": bool(state_geom.covers(Point(lon, lat))), "scope": "Uttarakhand state boundary"})
 
+    @app.post("/api/weather-route")
+    def route_weather():
+        """Return model-based weather summaries along an explicitly submitted route."""
+        if not request.is_json:
+            return jsonify({"error": "Submit the selected route GeoJSON geometry as JSON.", "code": "invalid_request"}), 400
+        payload = request.get_json(silent=True) or {}
+        routes = payload.get("routes")
+        if routes is None:
+            geometry = payload.get("geometry")
+            routes = [{"id": "selected", "label": "Selected route", "geometry": geometry}]
+        if not isinstance(routes, list) or not 1 <= len(routes) <= 3:
+            return jsonify({"error": "Submit one to three already-calculated route options.", "code": "invalid_route"}), 400
+        if state_geom is None:
+            return jsonify({"error": "State boundary validation is unavailable.", "code": "boundary_unavailable"}), 503
+        try:
+            from shapely.geometry import shape as make_shape
+            for item in routes:
+                geometry = item.get("geometry") if isinstance(item, dict) else None
+                if not isinstance(geometry, dict) or geometry.get("type") not in {"LineString", "MultiLineString"}:
+                    raise ValueError("Each route must contain a LineString or MultiLineString geometry.")
+                route_shape = make_shape(geometry)
+                if route_shape.is_empty or not route_shape.is_valid or not state_geom.covers(route_shape):
+                    return jsonify({"error": "Weather can only be requested for routes inside the Uttarakhand boundary.", "code": "outside_state"}), 400
+        except (TypeError, ValueError, KeyError, AttributeError):
+            return jsonify({"error": "Route geometry is invalid.", "code": "invalid_route"}), 400
+        if not weather_semaphore.acquire(blocking=False):
+            return jsonify({"error": "Weather service is busy. Try again shortly.", "code": "weather_busy"}), 429
+        try:
+            result = fetch_routes_weather(routes, state_geometry=state_geom)
+            return jsonify(result)
+        except ValueError as error:
+            return jsonify({"error": str(error), "code": "invalid_route"}), 400
+        except requests.Timeout:
+            return jsonify({"error": "The weather provider request timed out; no current route-weather estimate is available.", "code": "weather_timeout"}), 504
+        except (requests.RequestException, RuntimeError) as error:
+            app.logger.info("Route weather unavailable (%s)", type(error).__name__)
+            return jsonify({"error": "The weather provider is unavailable or returned incomplete data. No live weather estimate is available.", "code": "weather_unavailable"}), 503
+        finally:
+            weather_semaphore.release()
+
     @app.get("/api/health")
     def health():
         ahp_ready = ahp_raster_path.is_file() and ahp_manifest_path.is_file()
         return jsonify({
             "status": "ready" if state_geom else "boundary_data_unavailable",
             "district_count": len(districts_fc["features"]) if districts_fc else 0,
-            "route_graph_available": graph_path.exists() and nodes_path.exists(),
             "place_search_index_available": places_path.is_file(),
+            "route_graph_available": graph_path.exists() and nodes_path.exists(),
             "provisional_ahp_layer_available": ahp_ready,
             "road_exposure_available": road_exposure_index_path.is_file() and road_exposure_manifest_path.is_file(),
             "route_exposure_available": route_edge_classes_path.is_file(),
-            "statewide_susceptibility": "provisional_literature_transfer_not_validated" if ahp_ready else "unavailable_no_statewide_map",
-            "data_scope": "OSM-only public route profile; no susceptibility or accident layers" if deployment_profile == "public-osm" else "local research prototype",
-            "boundary_source": "OpenStreetMap ODbL community administrative relations; not an official cadastral boundary" if deployment_profile == "public-osm" else "local research boundary",
+            "statewide_susceptibility": ("provisional_terrain_only_not_validated" if public_exposure else "provisional_literature_transfer_not_validated") if ahp_ready else "unavailable_no_statewide_map",
+            "data_scope": "OSM-only public route profile; shortest-distance preview only, with no susceptibility or accident layers" if deployment_profile == "public-osm" else "Provisional terrain-only susceptibility and mapped road-exposure candidate; no validated real-time landslide forecast" if public_exposure else "full local academic research prototype",
+            "boundary_source": "geoBoundaries India ADM1 Uttarakhand (2011), CC BY 2.5 India; districts are a separate ADM2 ODbL layer; neither is cadastral" if public_exposure else "OpenStreetMap ODbL community administrative relations; not an official cadastral boundary" if deployment_profile == "public-osm" else "local research boundary",
+            "publication_status": "release_candidate" if public_exposure else "fallback_only" if deployment_profile == "public-osm" else "local_only",
         })
 
     @app.get("/api/osm-assets")
     def osm_assets():
-        if deployment_profile != "public-osm":
+        if deployment_profile not in {"public-osm", "public-exposure"}:
             return jsonify({"available": False}), 404
         files = {
             "state_boundary": root / "data/processed/uttarakhand_state.geojson",
             "district_boundaries": root / "data/processed/uttarakhand_districts.geojson",
             "road_ways": root / "data/processed/uttarakhand_osm_road_ways.geojson",
-            "places_index": places_path,
             "route_graph": root / "data/processed/uttarakhand_osm_route_graph.npz",
             "route_nodes": root / "data/processed/uttarakhand_osm_route_nodes.npz",
-            "boundary_manifest": root / "data_sources/osm_public_boundaries_manifest.json",
+            "boundary_manifest": root / ("data_sources/geoboundaries_boundary_manifest.json" if public_exposure else "data_sources/osm_public_boundaries_manifest.json"),
             "road_manifest": root / "data_sources/osm_roads_manifest.json",
             "routing_manifest": root / "data_sources/uttarakhand_routing_graph_manifest.json",
             "odbl_notice": root / "ODBL-NOTICE.txt",
         }
         return jsonify({"available": all(path.is_file() for path in files.values()),
-                        "license": "ODbL 1.0", "attribution": "© OpenStreetMap contributors",
+                        "license": "ODbL 1.0 for the OpenStreetMap road/graph component; boundary licenses are itemized per file", "attribution": "© OpenStreetMap contributors",
+                        "boundary_attribution": "geoBoundaries ADM1 DataMeet India community (CC BY 2.5 India) and ADM2 Pathways Data Pvt. Ltd./lgdirectory.gov.in (ODbL 1.0)" if public_exposure else None,
                         "files": [{"name": key, "bytes": path.stat().st_size,
+                                   "license": ("CC BY 2.5 India" if key == "state_boundary" else "source-specific licenses; see manifest" if key == "boundary_manifest" else "ODbL 1.0" if key in {"district_boundaries", "road_ways", "route_graph", "route_nodes", "road_manifest", "routing_manifest"} else "ODbL notice") if public_exposure else "ODbL 1.0",
                                    "url": f"/download/osm/{key}"} for key, path in files.items() if path.is_file()],
-                        "note": "OSM-derived database and changes are available under ODbL. Non-OSM SafeYatra code is separate."})
+                        "note": "OSM-derived road database and changes are available under ODbL. geoBoundaries and susceptibility sources retain their separate terms; see the itemized boundary manifest and data notices."})
 
     @app.get("/download/osm/<asset_name>")
     def download_osm_asset(asset_name: str):
-        if deployment_profile != "public-osm":
+        if deployment_profile not in {"public-osm", "public-exposure"}:
             return jsonify({"error": "OSM download package is not enabled in this profile."}), 404
         files = {
             "state_boundary": root / "data/processed/uttarakhand_state.geojson",
             "district_boundaries": root / "data/processed/uttarakhand_districts.geojson",
             "road_ways": root / "data/processed/uttarakhand_osm_road_ways.geojson",
-            "places_index": places_path,
             "route_graph": root / "data/processed/uttarakhand_osm_route_graph.npz",
             "route_nodes": root / "data/processed/uttarakhand_osm_route_nodes.npz",
-            "boundary_manifest": root / "data_sources/osm_public_boundaries_manifest.json",
+            "boundary_manifest": root / ("data_sources/geoboundaries_boundary_manifest.json" if public_exposure else "data_sources/osm_public_boundaries_manifest.json"),
             "road_manifest": root / "data_sources/osm_roads_manifest.json",
             "routing_manifest": root / "data_sources/uttarakhand_routing_graph_manifest.json",
             "odbl_notice": root / "ODBL-NOTICE.txt",
@@ -180,12 +252,12 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             return jsonify({
                 "available": True,
                 "validated": False,
-                "status": info.get("model_status"),
+                "status": info.get("model_status") or info.get("scope"),
                 "crs": info.get("crs"),
                 "resolution_m": info.get("resolution_m"),
-                "class_breaks": info.get("class_breaks"),
-                "factors": info.get("included_factors"),
-                "consistency_ratio": info.get("factor_consistency_ratio"),
+                "class_breaks": info.get("class_breaks") or info.get("class_breaks_fisher_jenks_sample"),
+                "factors": info.get("included_factors") or ([{"factor": name, "local_normalized_weight": value} for name, value in info.get("factor_weights", {}).items()] if public_exposure else None),
+                "consistency_ratio": info.get("factor_consistency_ratio", info.get("consistency_ratio")),
                 "consistency_warning": info.get("consistency_warning"),
                 "district_statistics": district_stats,
                 "limitations": info.get("limitations", []),
@@ -223,6 +295,8 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
 
     @app.get("/api/road-exposure")
     def road_exposure():
+        if deployment_profile == "public-osm":
+            return jsonify({"error": "Research exposure data are excluded from the OSM-only profile."}), 404
         if not road_exposure_index_path.is_file():
             return jsonify({"error": "Road exposure layer is unavailable: local OSM road summaries have not been generated from the provisional AHP raster."}), 404
         bounds = state_geom.bounds if state_geom is not None else None
@@ -256,6 +330,55 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
         except (OSError, sqlite3.Error, ValueError):
             return jsonify({"error": "The local road exposure index could not be read."}), 503
 
+    @app.get("/api/road-exposure-districts")
+    def road_exposure_districts():
+        """Aggregate provisional road-way AHP summaries by way centroid label."""
+        if deployment_profile == "public-osm":
+            return jsonify({"error": "Research exposure data are excluded from the OSM-only profile."}), 404
+        if not road_exposure_index_path.is_file():
+            return jsonify({"available": False, "message": "The local road exposure index is unavailable."}), 404
+        if road_district_summary_cache[0] is None:
+            with road_district_summary_lock:
+                if road_district_summary_cache[0] is None:
+                    import sqlite3
+                    query = """
+                        SELECT json_extract(json,'$.properties.district_centroid') AS district,
+                               COUNT(*) AS ways,
+                               SUM(COALESCE(json_extract(json,'$.properties.length_m'),0)) AS total_m,
+                               SUM(COALESCE(json_extract(json,'$.properties.length_m'),0) * COALESCE(json_extract(json,'$.properties.known_coverage_pct'),0) / 100.0) AS known_m,
+                               SUM(COALESCE(json_extract(json,'$.properties.length_m'),0) * COALESCE(json_extract(json,'$.properties.unknown_coverage_pct'),0) / 100.0) AS unknown_m,
+                               SUM(COALESCE(json_extract(json,'$.properties.length_m'),0) * COALESCE(json_extract(json,'$.properties.high_or_very_high_coverage_pct'),0) / 100.0) AS high_m,
+                               SUM(COALESCE(json_extract(json,'$.properties.length_m'),0) * COALESCE(json_extract(json,'$.properties.mean_ahp_index'),0) * COALESCE(json_extract(json,'$.properties.known_coverage_pct'),0) / 100.0) AS weighted_index_m
+                        FROM features
+                        WHERE json_extract(json,'$.properties.district_centroid') IS NOT NULL
+                          AND json_extract(json,'$.properties.district_centroid') != ''
+                        GROUP BY district ORDER BY district
+                    """
+                    try:
+                        with sqlite3.connect(f"file:{road_exposure_index_path.resolve().as_posix()}?mode=ro", uri=True, timeout=5) as con:
+                            rows = con.execute(query).fetchall()
+                    except sqlite3.Error:
+                        return jsonify({"available": False, "message": "The local district road exposure summary could not be read."}), 503
+                    summaries = []
+                    for district, ways, total_m, known_m, unknown_m, high_m, weighted_index_m in rows:
+                        total_m, known_m, unknown_m, high_m = map(float, (total_m or 0, known_m or 0, unknown_m or 0, high_m or 0))
+                        summaries.append({
+                            "district": district, "osm_ways": int(ways), "road_length_km": total_m / 1000,
+                            "mapped_coverage_pct": known_m / total_m * 100 if total_m else 0,
+                            "unknown_coverage_pct": unknown_m / total_m * 100 if total_m else 0,
+                            "high_very_high_pct_of_total_length": high_m / total_m * 100 if total_m else 0,
+                            "high_very_high_pct_of_mapped_length": high_m / known_m * 100 if known_m else None,
+                            "mean_mapped_ahp_index": float(weighted_index_m) / known_m if known_m else None,
+                        })
+                    road_district_summary_cache[0] = summaries
+        return jsonify({
+            "available": True, "districts": road_district_summary_cache[0],
+            "method": "length-weighted summaries of OSM ways assigned by each way centroid's district label",
+            "limitations": ["This is a descriptive provisional AHP overlap summary, not calibrated road risk or a safety ranking.",
+                            "Centroid assignment is not a full road-boundary intersection allocation.",
+                            "Unknown AHP coverage is kept separate; unassigned ways are omitted."],
+        })
+
     @app.get("/api/boundaries")
     def boundaries():
         if not state_fc or not districts_fc:
@@ -283,9 +406,35 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             "limitations": ["Catalog coverage is incomplete and biased.", "Counts are not relative district hazard or incidence.", "No statewide susceptibility score is available."],
         })
 
+    @app.get("/api/historical-landslides")
+    def historical_landslides():
+        """Serve only NASA GLC reports under their included redistribution permission.
+
+        The academic state subset remains local-only until the terms governing
+        the boundary used to select the subset are confirmed. Never expose the
+        mixed-source UGLC inventory through this endpoint.
+        """
+        if deployment_profile != "academic":
+            return jsonify({"available": False, "code": "research_layer_excluded"}), 404
+        if nasa_inventory_fc is None:
+            return jsonify({"available": False, "code": "nasa_inventory_unavailable",
+                            "message": "The local NASA GLC report subset has not been acquired."}), 404
+        return jsonify({
+            **nasa_inventory_fc,
+            "source": "NASA Global Landslide Catalog (COOLR reports filtered to GLC source)",
+            "record_count": len(nasa_inventory_fc.get("features", [])),
+            "citation": [
+                "Kirschbaum, D.B., Adler, R., Hong, Y., Hill, S., & Lerner-Lam, A. (2010). A global landslide catalog for hazard applications: method, results, and limitations. Natural Hazards 52(3), 561–575. doi:10.1007/s11069-009-9401-4",
+                "Kirschbaum, D.B., Stanley, T., & Zhou, Y. (2015). Spatial and temporal analysis of a global landslide catalog. Geomorphology 249, 4–15. doi:10.1016/j.geomorph.2015.03.016",
+            ],
+            "notice": "NASA does not endorse SafeYatra. Reports are incomplete and reporting-biased; point coordinates may be approximate, are not slide polygons, and do not represent current hazard. This local state subset is not approved for public redistribution until selection-boundary reuse terms are resolved. The NASA permission copy is included in data_sources/licenses/NASA_COOLR_GLC_PERMISSION.txt.",
+        })
+
     @app.get("/api/accident-statistics")
     def accident_statistics():
         """Serve district aggregates only; they are never attached to road edges."""
+        if deployment_profile != "academic":
+            return jsonify({"available": False, "error": "Accident statistics are excluded from this publication candidate because event-level route linkage and reuse permission are unavailable.", "code": "accident_data_excluded"}), 404
         year_text = request.args.get("year", "2024")
         if year_text not in {"2023", "2024"}:
             return jsonify({"error": "Choose an available year (2023 or 2024).", "code": "invalid_year"}), 400
@@ -515,7 +664,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
         routes = [{
             "id": route_id,
             "label": "Shortest mapped-road distance" if route_id == "shortest" else (
-                "Lower mapped AHP-class overlap (experimental)" if candidate_is_lower
+                "Lower-Exposure Route (experimental AHP comparison)" if candidate_is_lower
                 else "AHP-weighted candidate (comparison inconclusive)"
             ),
             "geometry": {"type": "LineString", "coordinates": route.coordinates},
@@ -527,6 +676,20 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             "mean_relative_class": route.mean_relative_class,
             "high_very_high_pct": route.high_very_high_pct,
             "unknown_distance_m": route.unknown_distance_m,
+            "additional_distance_m": max(0.0, route.distance_m - shortest_result.distance_m),
+            "comparison_is_lower_exposure": route_id != "shortest" and candidate_is_lower,
+            "mean_class_reduction_pct": (
+                max(0.0, (shortest_result.mean_relative_class - route.mean_relative_class)
+                    / shortest_result.mean_relative_class * 100.0)
+                if route_id != "shortest" and candidate_is_lower
+                and shortest_result.mean_relative_class and route.mean_relative_class is not None else None
+            ),
+            "high_very_high_reduction_percentage_points": (
+                shortest_result.high_very_high_pct - route.high_very_high_pct
+                if route_id != "shortest" and candidate_is_lower
+                and shortest_result.high_very_high_pct is not None
+                and route.high_very_high_pct is not None else None
+            ),
             "comparison_note": comparison_note if route_id != "shortest" else None,
         } for route_id, route in route_options]
         return jsonify({
@@ -535,7 +698,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             "start_snap_m": result.start_snap_m,
             "end_snap_m": result.end_snap_m,
             "traversed_nodes": result.traversed_nodes,
-            "method": "shortest distance on locally acquired OSM drivable-road topology",
+            "method": "distance-optimal OSM route plus a distinct AHP-weighted candidate when available",
             "routes": routes,
             "exposure_comparison": ({
                 "status": "not_available_in_public_profile",

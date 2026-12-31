@@ -87,6 +87,10 @@ footer { margin-top: auto; color: #71827d; font-size: 10px; line-height: 1.45; p
 .coverage-legend { display: grid; gap: 5px; border-top: 1px solid #dfe7e3; padding-top: 8px; font-size: 10px; }
 .coverage-legend span { display: flex; align-items: center; gap: 7px; }
 .coverage-legend small { color: #697b75; line-height: 1.35; }
+.inventory-legend { display: grid; gap: 5px; border-top: 1px solid #dfe7e3; padding-top: 8px; font-size: 10px; }
+.inventory-legend span { display: flex; align-items: center; gap: 7px; }
+.inventory-legend small { color: #697b75; line-height: 1.35; }
+.inventory-swatch { display: inline-block; width: 11px; height: 11px; border: 1.5px solid #823b1b; border-radius: 50%; background: #e8893b; }
 .coverage-swatch { display: inline-block; width: 14px; height: 12px; border-radius: 3px; }
 .coverage-swatch.mapped { background: #318052; } .coverage-swatch.unknown { background: #9c652f; }
 .line-swatch { display: inline-block; width: 18px; height: 4px; border-radius: 2px; }

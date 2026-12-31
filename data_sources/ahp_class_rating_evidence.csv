@@ -1,0 +1,53 @@
+factor,class_id,lower_inclusive,upper_exclusive,class_interval,landslide_density_ratio_fij,source,source_doi,source_table,transfer_note
+Elevation,1,,1000,<=1000 m,0.875,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Same-state classes; DEM source differs
+Elevation,2,1000,2000,1000-2000 m,1.521,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Same-state classes; DEM source differs
+Elevation,3,2000,3000,2000-3000 m,0.819,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Same-state classes; DEM source differs
+Elevation,4,3000,4000,3000-4000 m,1.427,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Same-state classes; DEM source differs
+Elevation,5,4000,5000,4000-5000 m,1.526,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Same-state classes; DEM source differs
+Elevation,6,5000,,>5000 m,0.035,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Same-state classes; DEM source differs
+Slope,1,,10,<=10 degrees,0.145,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Horn 3x3 local slope; source DEM differs
+Slope,2,10,20,10-20 degrees,0.556,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Horn 3x3 local slope; source DEM differs
+Slope,3,20,30,20-30 degrees,1.072,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Horn 3x3 local slope; source DEM differs
+Slope,4,30,40,30-40 degrees,1.634,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Horn 3x3 local slope; source DEM differs
+Slope,5,40,50,40-50 degrees,1.883,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Horn 3x3 local slope; source DEM differs
+Slope,6,50,,>50 degrees,1.505,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Horn 3x3 local slope; source DEM differs
+Slope aspect,1,,,flat aspect <=0 degrees,0.165,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Local flat code -1 assigned to flat class
+Slope aspect,2,0,22.5,0-22.5 degrees,0.512,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Downslope aspect clockwise from north
+Slope aspect,3,22.5,67.5,22.5-67.5 degrees,0.667,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Downslope aspect clockwise from north
+Slope aspect,4,67.5,112.5,67.5-112.5 degrees,0.998,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Downslope aspect clockwise from north
+Slope aspect,5,112.5,157.5,112.5-157.5 degrees,1.495,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Downslope aspect clockwise from north
+Slope aspect,6,157.5,202.5,157.5-202.5 degrees,1.585,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Downslope aspect clockwise from north
+Slope aspect,7,202.5,247.5,202.5-247.5 degrees,1.308,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Downslope aspect clockwise from north
+Slope aspect,8,247.5,292.5,247.5-292.5 degrees,0.896,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Downslope aspect clockwise from north
+Slope aspect,9,292.5,337.5,292.5-337.5 degrees,0.582,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Downslope aspect clockwise from north
+Slope aspect,10,337.5,360,337.5-360 degrees,0.468,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,Downslope aspect clockwise from north
+Distance to faults,1,,200,<=200 m,1.103,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,GEM global fault scope differs from source study
+Distance to faults,2,200,400,200-400 m,1.192,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,GEM global fault scope differs from source study
+Distance to faults,3,400,600,400-600 m,1.203,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,GEM global fault scope differs from source study
+Distance to faults,4,600,800,600-800 m,1.177,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,GEM global fault scope differs from source study
+Distance to faults,5,800,1000,800-1000 m,1.166,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,GEM global fault scope differs from source study
+Distance to faults,6,1000,,>1000 m,0.967,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,GEM global fault scope differs from source study
+Distance to rivers,1,,200,<=200 m,2.918,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM hydrography completeness varies
+Distance to rivers,2,200,400,200-400 m,1.636,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM hydrography completeness varies
+Distance to rivers,3,400,600,400-600 m,1.1,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM hydrography completeness varies
+Distance to rivers,4,600,800,600-800 m,0.864,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM hydrography completeness varies
+Distance to rivers,5,800,1000,800-1000 m,0.767,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM hydrography completeness varies
+Distance to rivers,6,1000,,>1000 m,0.514,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM hydrography completeness varies
+Distance to roads,1,,200,<=200 m,2.565,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM road layer scope/completeness differs
+Distance to roads,2,200,400,200-400 m,1.369,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM road layer scope/completeness differs
+Distance to roads,3,400,600,400-600 m,1.177,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM road layer scope/completeness differs
+Distance to roads,4,600,800,600-800 m,0.974,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM road layer scope/completeness differs
+Distance to roads,5,800,1000,800-1000 m,0.862,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM road layer scope/completeness differs
+Distance to roads,6,1000,,>1000 m,0.577,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,OSM road layer scope/completeness differs
+Rainfall,1,,1150,<=1150 mm/year,0.476,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,CHIRPS 1991-2020 vs study IMD 1990-2022
+Rainfall,2,1150,1300,1150-1300 mm/year,0.921,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,CHIRPS 1991-2020 vs study IMD 1990-2022
+Rainfall,3,1300,1450,1300-1450 mm/year,1.347,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,CHIRPS 1991-2020 vs study IMD 1990-2022
+Rainfall,4,1450,1650,1450-1650 mm/year,1.127,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,CHIRPS 1991-2020 vs study IMD 1990-2022
+Rainfall,5,1650,1950,1650-1950 mm/year,0.425,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,CHIRPS 1991-2020 vs study IMD 1990-2022
+Rainfall,6,1950,,>1950 mm/year,1.329,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,CHIRPS 1991-2020 vs study IMD 1990-2022
+Topographic Wetness Index,1,,4.5,<=4.5,1.257,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,D-infinity local workflow vs SAGA 9.3.2 in study
+Topographic Wetness Index,2,4.5,5.8,4.5-5.8,1.042,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,D-infinity local workflow vs SAGA 9.3.2 in study
+Topographic Wetness Index,3,5.8,7.2,5.8-7.2,0.84,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,D-infinity local workflow vs SAGA 9.3.2 in study
+Topographic Wetness Index,4,7.2,8.8,7.2-8.8,0.824,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,D-infinity local workflow vs SAGA 9.3.2 in study
+Topographic Wetness Index,5,8.8,11,8.8-11,0.805,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,D-infinity local workflow vs SAGA 9.3.2 in study
+Topographic Wetness Index,6,11,,>11,0.921,Chauhan et al. 2025,10.1186/s40677-024-00307-3,Table 3,D-infinity local workflow vs SAGA 9.3.2 in study

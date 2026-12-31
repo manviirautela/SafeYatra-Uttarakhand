@@ -1,5 +1,5 @@
-const CACHE_NAME = 'safeyatra-uk-shell-v2';
-const SHELL = ['/', '/static/app.css', '/static/app.js', '/static/public.css', '/static/public-app.js', '/static/vendor/leaflet/leaflet.css', '/static/vendor/leaflet/leaflet.js', '/static/icons/icon-192.png', '/static/icons/icon-512.png', '/static/icons/maskable-512.png', '/manifest.webmanifest'];
+const CACHE_NAME = 'safeyatra-uk-shell-v3';
+const SHELL = ['/', '/static/app.css', '/static/app.js', '/static/public.css', '/static/public-app.js', '/static/live-navigation.js', '/static/vendor/leaflet/leaflet.css', '/static/vendor/leaflet/leaflet.js', '/static/icons/icon-192.png', '/static/icons/icon-512.png', '/static/icons/maskable-512.png', '/manifest.webmanifest'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then(async (cache) => {
     await cache.addAll(SHELL);

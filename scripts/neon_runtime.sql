@@ -1,0 +1,14 @@
+BEGIN;
+CREATE ROLE safeyatra_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO safeyatra_runtime;
+GRANT SELECT, INSERT ON users, saved_places, saved_routes, search_history TO safeyatra_runtime;
+GRANT DELETE ON saved_places, saved_routes TO safeyatra_runtime;
+GRANT USAGE ON SEQUENCE users_id_seq, saved_places_id_seq, saved_routes_id_seq, search_history_id_seq TO safeyatra_runtime;
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+CREATE POLICY runtime_login ON users FOR SELECT TO safeyatra_runtime USING (true);
+CREATE POLICY runtime_register ON users FOR INSERT TO safeyatra_runtime WITH CHECK (true);
+ALTER POLICY saved_places_owner_policy ON saved_places TO safeyatra_runtime;
+ALTER POLICY saved_routes_owner_policy ON saved_routes TO safeyatra_runtime;
+ALTER POLICY search_history_owner_policy ON search_history TO safeyatra_runtime;
+COMMIT;
