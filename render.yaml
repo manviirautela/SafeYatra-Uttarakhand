@@ -5,7 +5,7 @@ services:
     plan: free
     branch: release/public-exposure
     autoDeploy: false
-    buildCommand: python -m pip install --upgrade pip && pip install -r requirements-public.txt && pip install -e . && python scripts/build_public_exposure_candidate.py
+    buildCommand: python -m pip install --upgrade pip && pip install -r requirements-public.txt && pip install -e . && python scripts/build_public_exposure_candidate.py --artifact
     startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 90 app:app
     healthCheckPath: /api/health
     envVars:
@@ -18,4 +18,8 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
+        sync: false
+      - key: OSM_ARTIFACT_URL
+        sync: false
+      - key: OSM_ARTIFACT_SHA256
         sync: false
