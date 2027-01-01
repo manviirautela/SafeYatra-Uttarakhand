@@ -3,7 +3,14 @@ from __future__ import annotations
 
 from functools import lru_cache
 from io import BytesIO
-from pathlib import Path
+from threading import Lock
+
+
+# GDAL otherwise sizes its block cache against host memory, not the Render
+# instance limit. Its cache settings are shared within the Gunicorn process.
+_raster_lock = Lock()
+_gdal_cache_bytes = 8 * 1024 * 1024
+_warp_memory_mb = 8
 
 
 @lru_cache(maxsize=192)
@@ -22,7 +29,7 @@ def render_ahp_class_tile(path: str, z: int, x: int, y: int) -> bytes:
     top = 20037508.342789244 - y * tile_span
     bounds = (left, top - tile_span, left + tile_span, top)
     transform = from_bounds(*bounds, 256, 256)
-    with rasterio.open(path) as source:
+    with _raster_lock, rasterio.Env(GDAL_CACHEMAX=_gdal_cache_bytes), rasterio.open(path) as source:
         with WarpedVRT(
             source,
             crs="EPSG:3857",
@@ -31,6 +38,7 @@ def render_ahp_class_tile(path: str, z: int, x: int, y: int) -> bytes:
             height=256,
             dtype="uint8",
             nodata=0,
+            warp_mem_limit=_warp_memory_mb,
             resampling=Resampling.nearest,
         ) as vrt:
             classes = vrt.read(1)
@@ -66,8 +74,8 @@ def render_ahp_coverage_tile(path: str, z: int, x: int, y: int, state_wkb: bytes
     n=2**z;span=2*20037508.342789244/n
     left=-20037508.342789244+x*span;top=20037508.342789244-y*span
     bounds=(left,top-span,left+span,top); affine=from_bounds(*bounds,256,256)
-    with rasterio.open(path) as source:
-        with WarpedVRT(source,crs="EPSG:3857",transform=affine,width=256,height=256,dtype="uint8",nodata=0,resampling=Resampling.nearest) as vrt:
+    with _raster_lock, rasterio.Env(GDAL_CACHEMAX=_gdal_cache_bytes), rasterio.open(path) as source:
+        with WarpedVRT(source,crs="EPSG:3857",transform=affine,width=256,height=256,dtype="uint8",nodata=0,warp_mem_limit=_warp_memory_mb,resampling=Resampling.nearest) as vrt:
             values=vrt.read(1)
     state=wkb.loads(state_wkb)
     projected=transform_geometry(Transformer.from_crs("EPSG:4326","EPSG:3857",always_xy=True).transform,state)
