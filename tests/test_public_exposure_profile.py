@@ -89,6 +89,10 @@ def test_generated_candidate_raster_has_thirteen_districts_and_excludes_research
     client = create_app(root, secret_key="candidate-allowlist-test").test_client()
     info = client.get("/api/ahp").get_json()
     assert len(info["district_statistics"]) == 13
+    tile = client.get("/tiles/ahp/9/368/210.png")
+    assert tile.status_code == 200
+    assert tile.mimetype == "image/png"
+    assert tile.data.startswith(b"\x89PNG\r\n\x1a\n")
     assert all(not any(key.startswith("old_") for key in row) for row in info["district_statistics"])
     road_summary = client.get("/api/road-exposure-districts").get_json()
     assert road_summary["available"] is True
