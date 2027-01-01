@@ -16,6 +16,25 @@ class ArtifactError(RuntimeError):
     """Raised when a configured OSM artifact cannot be verified or installed."""
 
 
+OSM_ARCHIVE_SHA256 = "25c200a3e3be8224d5aaa68b98807c000008b434001a543f581eea37b4e4dbd5"
+
+
+def install_osm_parts(parts_dir: Path, destination: Path, expected: str = OSM_ARCHIVE_SHA256) -> None:
+    parts = sorted(parts_dir.glob("uttarakhand-public-osm.tar.gz.part-a[a-e]"))
+    if len(parts) != 5:
+        raise ArtifactError("Expected all five repository OSM archive parts (aa through ae).")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="osm-archive-", dir=destination.parent) as temporary:
+        archive = Path(temporary) / "osm.tar.gz"
+        with archive.open("wb") as output:
+            for part in parts:
+                with part.open("rb") as source:
+                    shutil.copyfileobj(source, output, length=1024 * 1024)
+        if sha256(archive) != expected:
+            raise ArtifactError("Reconstructed OSM archive checksum mismatch.")
+        _extract_atomically(archive, destination)
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -30,8 +49,8 @@ def _safe_member(root: Path, member: tarfile.TarInfo) -> Path:
         target.relative_to(root.resolve())
     except ValueError as exc:
         raise ArtifactError(f"Artifact contains an unsafe path: {member.name}") from exc
-    if member.issym() or member.islnk():
-        raise ArtifactError(f"Artifact contains an unsupported link: {member.name}")
+    if not (member.isfile() or member.isdir()):
+        raise ArtifactError(f"Artifact contains an unsupported entry: {member.name}")
     return target
 
 
@@ -49,12 +68,16 @@ def _extract_atomically(archive: Path, destination: Path) -> None:
                 bundle.extractall(staging)
         if not (staging / "data/processed/uttarakhand_state.geojson").is_file():
             raise ArtifactError("Artifact is missing data/processed/uttarakhand_state.geojson")
-        if destination.exists():
-            backup = destination.with_name(f"{destination.name}.previous")
-            if backup.exists():
-                shutil.rmtree(backup)
-            destination.replace(backup)
-        staging.replace(destination)
+        with tempfile.TemporaryDirectory(prefix="osm-previous-", dir=parent) as temporary:
+            backup = Path(temporary) / "previous"
+            if destination.exists():
+                destination.replace(backup)
+            try:
+                staging.replace(destination)
+            except OSError:
+                if backup.exists():
+                    backup.replace(destination)
+                raise
     except (tarfile.TarError, OSError) as error:
         shutil.rmtree(staging, ignore_errors=True)
         raise ArtifactError(f"Unable to extract OSM artifact: {error}") from error

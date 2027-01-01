@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from osm_artifact import fetch_osm_artifact
+from osm_artifact import install_osm_parts
 
 ROOT = Path(__file__).resolve().parents[1]
 OSM_ROOT = ROOT / "data/external/public-osm"
@@ -53,7 +53,7 @@ def run(script: str, env: dict[str, str]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--reuse-osm", action="store_true", help="Local QA only: reuse an existing OSM asset root.")
-    parser.add_argument("--artifact", action="store_true", help="Install OSM_ARTIFACT_URL/SHA256 (Render/public builds).")
+    parser.add_argument("--artifact", action="store_true", help="Install the repository OSM parts (default).")
     parser.add_argument("--geofabrik", action="store_true", help="Local only: download a fresh Geofabrik extract.")
     args = parser.parse_args()
     if args.reuse_osm and (args.artifact or args.geofabrik):
@@ -66,13 +66,13 @@ def main() -> None:
     had_dem_inputs = {p for p in RAW_DEM.glob("*") if p.is_file()} if RAW_DEM.exists() else set()
     env = os.environ.copy()
     if args.geofabrik:
+        if os.environ.get("ALLOW_OSM_DOWNLOAD") != "1" or os.environ.get("RENDER") == "true":
+            parser.error("--geofabrik requires ALLOW_OSM_DOWNLOAD=1 and a local build")
         env["SAFETYATRA_PROFILE"] = "public-osm"
         env["SAFETYATRA_ASSET_ROOT"] = str(OSM_ROOT)
         run("build_public_osm_profile.py", env)
-    elif args.artifact:
-        fetch_osm_artifact(OSM_ROOT)
     elif not args.reuse_osm:
-        raise RuntimeError("Production OSM build requires --artifact with OSM_ARTIFACT_URL and OSM_ARTIFACT_SHA256. Use --geofabrik only for local development.")
+        install_osm_parts(ROOT / ".artifacts", OSM_ROOT)
     missing = [str(p) for p in REQUIRED_OSM if not p.is_file()]
     if missing:
         raise FileNotFoundError("OSM build did not produce required routing inputs: " + ", ".join(missing))

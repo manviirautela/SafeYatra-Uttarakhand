@@ -1,9 +1,10 @@
 # Public OSM artifact workflow
 
-The public Render build installs a prebuilt, verified OSM runtime artifact. It
-does not download a Geofabrik extract during every deployment. This avoids
-depending on outbound access from the Render build network and makes the
-runtime inputs reproducible.
+The Render build reads five normal Git files under `.artifacts/`, in lexical
+order from `uttarakhand-public-osm.tar.gz.part-aa` to `.part-ae`. It joins
+them in a temporary directory, verifies the pinned SHA-256, stages extraction,
+and removes the temporary archive. The original archive and other generated
+files remain ignored.
 
 ## Create an artifact locally
 
@@ -19,32 +20,23 @@ python scripts/package_public_osm_artifact.py `
 
 The command emits a SHA-256 digest and writes a sidecar manifest containing the
 source URL, acquisition time, file list and sizes. Keep the ODbL notice and
-source/version manifests in the packaged asset. Upload the archive to an
-authorized HTTPS object store; do not commit the archive or its credentials.
+source/version manifests in the packaged asset. When replacing the pinned
+snapshot, split the archive into the five named parts, update the pinned
+digest, and verify that joining the parts reproduces the original archive.
 
 ## Configure Render
 
-Set these environment variables on `safeyatra-uttarakhand-osm` as secret or
-private values:
-
-* `OSM_ARTIFACT_URL`: HTTPS URL of the authorized archive.
-* `OSM_ARTIFACT_SHA256`: the exact 64-character SHA-256 digest printed by the
-  packaging command.
-
 The `render.yaml` build command invokes
-`python scripts/build_public_exposure_candidate.py --artifact`. It retries
-transient downloads with bounded exponential backoff, verifies the digest and
-extracts into a staging directory before replacing the runtime directory.
-Missing or invalid settings fail the build with an actionable error.
+`python scripts/build_public_exposure_candidate.py --artifact`. The OSM
+inputs come from the checkout. The existing geoBoundaries and Copernicus
+acquisition stages still run separately.
 
 For local development, an existing asset root can be reused with
 `--reuse-osm`. A fresh Geofabrik download is available only when explicitly
-requested with `--geofabrik`; that mode is not used by Render.
+requested with `--geofabrik` and `ALLOW_OSM_DOWNLOAD=1`.
 
 ## Publication and licensing
 
 The artifact contains OSM-derived road and routing assets only, with the
 required OpenStreetMap attribution and ODbL 1.0 notice. Do not package
-restricted research rasters, ML outputs or credentials. The artifact URL and
-checksum must be supplied by an authorized project owner before a production
-deployment can be triggered.
+restricted research rasters, ML outputs or credentials.
