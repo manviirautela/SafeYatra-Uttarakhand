@@ -27,7 +27,7 @@ NOMINATIM_USER_AGENT = "SafeYatra-Uttarakhand/0.1 (https://github.com/manviiraut
 
 
 def create_app(data_root: Path | str | None = None, *, database_url: str | None = None, secret_key: str | None = None) -> Flask:
-    root = Path(data_root) if data_root else Path(os.environ.get("SAFETYATRA_ASSET_ROOT", ROOT))
+    root = Path(data_root or os.environ.get("SAFETYATRA_ASSET_ROOT", ROOT)).resolve()
     deployment_profile = os.environ.get("SAFETYATRA_PROFILE", "academic").strip().lower()
     configured_secret = secret_key or os.environ.get("SECRET_KEY")
     if os.environ.get("FLASK_ENV") == "production" and not configured_secret:

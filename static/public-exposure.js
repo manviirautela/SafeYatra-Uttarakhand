@@ -2,6 +2,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const map = L.map('map', { preferCanvas: true, zoomControl: true }).setView([30.25, 79], 7);
+  map.attributionControl.addAttribution('<a href="https://www.geoboundaries.org/">geoBoundaries</a> · <a href="/data-notices">Data licenses</a>');
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
   const stateLayer = L.geoJSON(null, { style: { color: '#124a43', weight: 2, fillOpacity: 0 } }).addTo(map);
   const districtName = (feature) => feature?.properties?.district_name || feature?.properties?.district || feature?.properties?.name || 'District';

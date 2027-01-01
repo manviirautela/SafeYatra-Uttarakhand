@@ -86,9 +86,19 @@ def test_generated_candidate_raster_has_thirteen_districts_and_excludes_research
     # The candidate API only exposes candidate distributions; the local
     # comparison with the restricted research raster remains private.
     monkeypatch.setenv("SAFETYATRA_PROFILE", "public-exposure")
-    client = create_app(root, secret_key="candidate-allowlist-test").test_client()
+    monkeypatch.chdir(root.parent)
+    client = create_app(root.name, secret_key="candidate-allowlist-test").test_client()
+    notices = client.get("/data-notices")
+    assert notices.status_code == 200
+    assert all(name in notices.data for name in (b"Copernicus", b"geoBoundaries", b"ODbL"))
+    manifest = client.get("/download/exposure/boundary-manifest")
+    assert manifest.status_code == 200
     info = client.get("/api/ahp").get_json()
     assert len(info["district_statistics"]) == 13
+    tile = client.get("/tiles/ahp/9/368/210.png")
+    assert tile.status_code == 200
+    assert tile.mimetype == "image/png"
+    assert tile.data.startswith(b"\x89PNG\r\n\x1a\n")
     assert all(not any(key.startswith("old_") for key in row) for row in info["district_statistics"])
     road_summary = client.get("/api/road-exposure-districts").get_json()
     assert road_summary["available"] is True
