@@ -18,3 +18,4 @@ models/**
 /.artifacts/*
 !/.artifacts/uttarakhand-public-osm.tar.gz.part-a[a-e]
 !/.artifacts/uttarakhand-public-exposure.tar.gz.part-a[a-c]
+!/.artifacts/uttarakhand-navigation.tar.gz.part-[a-z][a-z]

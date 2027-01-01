@@ -12,6 +12,7 @@
   const endpoints = { start: null, end: null }; let setting = 'start', requestId = 0, routeController = null, retryPayload = null;
   let stateGeometryData = null;
   let roadRequestId = 0, roadController = null, roadTimer = 0, calcTimer = 0, toastTimer = 0, installPrompt = null;
+  let searchTimer = 0, searchController = null, searchSequence = 0;
   const ahpLayer = L.tileLayer('/tiles/ahp/{z}/{x}/{y}.png', { minZoom: 5, maxZoom: 15, opacity: 0.6 });
 
   function notify(message) { $('toast').textContent = message; $('toast').classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 6500); }
@@ -51,7 +52,12 @@
   }
   function showMarkers() {
     markers.clearLayers();
-    for (const key of ['start', 'end']) if (endpoints[key]) L.marker([endpoints[key].lat, endpoints[key].lon]).addTo(markers).bindPopup(`${key === 'start' ? 'Start A' : 'Destination B'}: ${endpoints[key].label || 'Selected point'}`);
+    for (const key of ['start', 'end']) {
+      if (!endpoints[key]) continue;
+      const caption = document.createElement('span');
+      caption.textContent = `${key === 'start' ? 'Start A' : 'Destination B'}: ${endpoints[key].label || 'Selected point'}`;
+      L.marker([endpoints[key].lat, endpoints[key].lon]).addTo(markers).bindPopup(caption);
+    }
   }
   function setEndpoint(key, point) {
     endpoints[key] = { lat: Number(point.lat), lon: Number(point.lon), label: point.label || `${Number(point.lat).toFixed(5)}, ${Number(point.lon).toFixed(5)}` };
@@ -131,14 +137,44 @@
       window.dispatchEvent(new CustomEvent('safeyatra:route-failed', { detail: { message } }));
     } finally { clearTimeout(timeout); if (id === requestId) routeController = null; }
   }
-  async function search(key) {
-    const query = $(`${key}-search`).value.trim(); if (query.length < 2) return notify('Enter at least two characters.');
-    $('search-results').textContent = 'Searching within Uttarakhand…';
+  function cancelSearch() {
+    clearTimeout(searchTimer);
+    searchController?.abort();
+    searchSequence++;
+  }
+  async function search(key, suggest = false) {
+    cancelSearch();
+    const input = $(`${key}-search`);
+    const query = input.value.trim(), sequence = searchSequence;
+    const results = $('search-results');
+    results.replaceChildren();
+    if (query.length < 2) return;
+    searchController = new AbortController();
+    if (!suggest) results.textContent = 'Searching within Uttarakhand…';
     try {
-      const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`); const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Search is unavailable.');
-      const buttons = (data.results || []).map((place) => { const button = document.createElement('button'); button.type = 'button'; button.className = 'result-item'; button.textContent = place.label; button.addEventListener('click', () => { $('search-results').replaceChildren(); setEndpoint(key, place); map.setView([place.lat, place.lon], 11); }); return button; });
-      $('search-results').replaceChildren(...buttons); if (!buttons.length) $('search-results').textContent = data.message || 'No in-boundary search result.';
-    } catch (error) { $('search-results').textContent = error.message; }
+      const params = new URLSearchParams({q: query, suggest: suggest ? '1' : '0'});
+      const response = await fetch(`/api/search?${params}`, {signal: searchController.signal});
+      const data = await response.json();
+      if (sequence !== searchSequence) return;
+      if (!response.ok) throw new Error(data.error || 'Search is unavailable.');
+      const buttons = (data.results || []).map((place) => {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'result-item'; button.textContent = place.label;
+        button.addEventListener('click', () => {
+          cancelSearch();
+          results.replaceChildren();
+          input.value = place.name || place.label;
+          setEndpoint(key, place);
+          const zoom = place.kind === 'district' ? 10 : ['street', 'address'].includes(place.kind) ? 17 : 15;
+          map.setView([place.lat, place.lon], zoom);
+        });
+        return button;
+      });
+      results.replaceChildren(...buttons);
+      if (!buttons.length) results.textContent = data.message || 'No mapped match. Select a point on the map.';
+    } catch (error) {
+      if (sequence === searchSequence && error.name !== 'AbortError') results.textContent = error.message;
+    }
   }
   function roadStyle(feature) { const p = feature.properties || {}; const unknown = Number(p.unknown_coverage_pct ?? 100); const overlap = Number(p.high_or_very_high_coverage_pct ?? 0); return { color: unknown > 80 ? '#718096' : overlap >= 50 ? '#b42318' : overlap >= 20 ? '#d97706' : overlap > 0 ? '#eab308' : '#64748b', weight: 2.5, opacity: Number($('road-opacity').value) / 100 }; }
   async function loadRoads() {
@@ -150,11 +186,36 @@
   function localItems(key) { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; } }
   function renderSaved() { const place = localItems('safeyatra-uk-public-places'); const routes = localItems('safeyatra-uk-public-routes'); const lines = [...place.map((p) => `Place · ${p.label}`), ...routes.map((r) => `${r.label} · ${r.start} → ${r.end} · ${(r.distance_m / 1000).toFixed(1)} km`)]; $('local-saved-items').textContent = lines.slice(-10).join(' | ') || 'No local saves yet.'; }
 
-  map.on('click', (event) => { if (event.originalEvent?.__safeYatraRouteClick) return; setEndpoint(setting, { lat: event.latlng.lat, lon: event.latlng.lng }); });
+  map.on('click', (event) => {
+    if (event.originalEvent?.__safeYatraRouteClick) return;
+    const {lat, lng: lon} = event.latlng;
+    if (!stateGeometryData) return notify('Wait for the Uttarakhand boundary to load.');
+    if (!window.SafeYatraNavigationAdapter.isInBoundary(lat, lon)) return notify('Choose a point inside Uttarakhand.');
+    cancelSearch();
+    $('search-results').replaceChildren();
+    $(`${setting}-search`).value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    setEndpoint(setting, {lat, lon});
+  });
   $('set-start').addEventListener('click', () => { setting = 'start'; $('set-start').classList.add('selected'); $('set-end').classList.remove('selected'); });
   $('set-end').addEventListener('click', () => { setting = 'end'; $('set-end').classList.add('selected'); $('set-start').classList.remove('selected'); });
   document.querySelectorAll('.search-button').forEach((b) => b.addEventListener('click', () => search(b.dataset.field)));
-  for (const key of ['start', 'end']) $(`${key}-search`).addEventListener('keydown', (e) => { if (e.key === 'Enter') search(key); });
+  for (const key of ['start', 'end']) {
+    const input = $(`${key}-search`);
+    const scheduleSearch = () => {
+      cancelSearch();
+      $('search-results').replaceChildren();
+      if (input.value.trim().length >= 2) searchTimer = setTimeout(() => search(key, true), 320);
+    };
+    input.addEventListener('input', (event) => { if (!event.isComposing) scheduleSearch(); });
+    input.addEventListener('compositionend', scheduleSearch);
+    input.addEventListener('focus', () => { cancelSearch(); $('search-results').replaceChildren(); });
+    input.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      if (event.key === 'Enter') search(key);
+      if (event.key === 'Escape') { cancelSearch(); $('search-results').replaceChildren(); }
+      if (event.key === 'ArrowDown') $('search-results').querySelector('button')?.focus();
+    });
+  }
   $('swap-points').addEventListener('click', () => { [endpoints.start, endpoints.end] = [endpoints.end, endpoints.start]; showMarkers(); if (endpoints.start && endpoints.end) { clearRoute('Endpoints swapped; recalculating…'); scheduleCalculate(); } else clearRoute('Choose a start and destination.'); });
   $('exposure-preference').addEventListener('input', (e) => { $('preference-value').textContent = e.target.value; if (endpoints.start && endpoints.end) { clearRoute('Updating exposure preference…'); scheduleCalculate(); } });
   $('retry-route').addEventListener('click', calculateRoute);

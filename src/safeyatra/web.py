@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import threading
-import time
+import sqlite3
 import csv
 import json
 import os
@@ -20,10 +20,9 @@ from .routing import (
     exposure_comparison,
 )
 from .weather import fetch_routes_weather
+from .place_search import search_places
 
 ROOT = Path(__file__).resolve().parents[2]
-NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-NOMINATIM_USER_AGENT = "SafeYatra-Uttarakhand/0.1 (https://github.com/manviirautela/SafeYatra-Uttarakhand)"
 
 
 def create_app(data_root: Path | str | None = None, *, database_url: str | None = None, secret_key: str | None = None) -> Flask:
@@ -78,7 +77,9 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
         nasa_inventory_fc = json.loads(nasa_inventory_path.read_text(encoding="utf-8"))
 
     places_path = root / "data/processed/uttarakhand_osm_places.geojson"
-    places_fc = json.loads(places_path.read_text(encoding="utf-8")) if places_path.is_file() and state_geom is not None else None
+    gazetteer_path = root / "data/processed/uttarakhand_osm_gazetteer.sqlite"
+    gazetteer_manifest = root / "data_sources/uttarakhand_osm_gazetteer.json"
+    places_fc = json.loads(places_path.read_text(encoding="utf-8")) if not gazetteer_path.is_file() and places_path.is_file() and state_geom is not None else None
 
     engine: CompactRouteEngine | None = None
     engine_init_lock = threading.Lock()
@@ -86,8 +87,6 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
     weather_semaphore = threading.BoundedSemaphore(2)
     road_district_summary_cache = [None]
     road_district_summary_lock = threading.Lock()
-    geocode_lock = threading.Lock()
-    last_geocode = [0.0]
 
     @app.get("/")
     def index():
@@ -185,7 +184,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
         return jsonify({
             "status": "ready" if state_geom else "boundary_data_unavailable",
             "district_count": len(districts_fc["features"]) if districts_fc else 0,
-            "place_search_index_available": places_path.is_file(),
+            "place_search_index_available": gazetteer_path.is_file() or places_path.is_file(),
             "route_graph_available": graph_path.exists() and nodes_path.exists(),
             "provisional_ahp_layer_available": ahp_ready,
             "road_exposure_available": road_exposure_index_path.is_file() and road_exposure_manifest_path.is_file(),
@@ -211,11 +210,13 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             "routing_manifest": root / "data_sources/uttarakhand_routing_graph_manifest.json",
             "odbl_notice": root / "ODBL-NOTICE.txt",
         }
+        if gazetteer_path.is_file():
+            files.update(gazetteer=gazetteer_path, gazetteer_manifest=gazetteer_manifest)
         return jsonify({"available": all(path.is_file() for path in files.values()),
                         "license": "ODbL 1.0 for the OpenStreetMap road/graph component; boundary licenses are itemized per file", "attribution": "© OpenStreetMap contributors",
                         "boundary_attribution": "geoBoundaries ADM1 DataMeet India community (CC BY 2.5 India) and ADM2 Pathways Data Pvt. Ltd./lgdirectory.gov.in (ODbL 1.0)" if public_exposure else None,
                         "files": [{"name": key, "bytes": path.stat().st_size,
-                                   "license": ("CC BY 2.5 India" if key == "state_boundary" else "source-specific licenses; see manifest" if key == "boundary_manifest" else "ODbL 1.0" if key in {"district_boundaries", "road_ways", "route_graph", "route_nodes", "road_manifest", "routing_manifest"} else "ODbL notice") if public_exposure else "ODbL 1.0",
+                                   "license": ("CC BY 2.5 India" if key == "state_boundary" else "source-specific licenses; see manifest" if key == "boundary_manifest" else "ODbL notice" if key == "odbl_notice" else "ODbL 1.0") if public_exposure else "ODbL 1.0",
                                    "url": f"/download/osm/{key}"} for key, path in files.items() if path.is_file()],
                         "note": "OSM-derived road database and changes are available under ODbL. geoBoundaries and susceptibility sources retain their separate terms; see the itemized boundary manifest and data notices."})
 
@@ -234,6 +235,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
             "routing_manifest": root / "data_sources/uttarakhand_routing_graph_manifest.json",
             "odbl_notice": root / "ODBL-NOTICE.txt",
         }
+        files.update(gazetteer=gazetteer_path, gazetteer_manifest=gazetteer_manifest)
         path = files.get(asset_name)
         if path is None or not path.is_file():
             return jsonify({"error": "Requested OSM source/derivative asset is unavailable."}), 404
@@ -546,6 +548,19 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
         query = (request.args.get("q") or "").strip()[:120]
         if len(query) < 2:
             return jsonify({"error": "Enter at least two characters."}), 400
+        if gazetteer_path.is_file():
+            try:
+                results = search_places(gazetteer_path, query)
+            except sqlite3.OperationalError as error:
+                if getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_INTERRUPT:
+                    return jsonify({"results": [], "message": "Enter more of the name or add a district."})
+                app.logger.warning("Local gazetteer query failed.", exc_info=True)
+                return jsonify({"error": "The location index is temporarily unavailable. You can place a pin on the map."}), 503
+            account_store = app.extensions.get("safeyatra_accounts") or {}
+            if request.args.get("suggest") != "1" and results and session.get("user_id") and account_store.get("record_search"):
+                account_store["record_search"](query, session["user_id"])
+            if results:
+                return jsonify({"results": results, "message": None})
         for feature in districts_fc["features"]:
             props = feature.get("properties", {})
             name = str(props.get("district_name") or props.get("name") or "")
@@ -589,38 +604,7 @@ def create_app(data_root: Path | str | None = None, *, database_url: str | None 
                 if len(results) == 5:
                     break
             return jsonify({"results": results, "message": None})
-        bounds = state_geom.bounds
-        params = {
-            "q": query,
-            "format": "jsonv2",
-            "limit": 5,
-            "countrycodes": "in",
-            "viewbox": f"{bounds[0]},{bounds[3]},{bounds[2]},{bounds[1]}",
-            "bounded": 1,
-        }
-        with geocode_lock:
-            wait = 1.05 - (time.monotonic() - last_geocode[0])
-            if wait > 0:
-                time.sleep(wait)
-            last_geocode[0] = time.monotonic()
-        try:
-            response = requests.get(NOMINATIM_URL, params=params, headers={"User-Agent": NOMINATIM_USER_AGENT}, timeout=(5, 12))
-            response.raise_for_status()
-            candidates = response.json()
-        except requests.RequestException:
-            return jsonify({"error": "Location search service is temporarily unavailable. Try again when connected."}), 503
-        results = []
-        for item in candidates:
-            try:
-                lat, lon = float(item["lat"]), float(item["lon"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if state_geom.covers(Point(lon, lat)):
-                results.append({"label": item.get("display_name", query), "lat": lat, "lon": lon, "kind": "place"})
-        account_store = app.extensions.get("safeyatra_accounts") or {}
-        if results and session.get("user_id") and account_store.get("record_search"):
-            account_store["record_search"](query, session["user_id"])
-        return jsonify({"results": results, "message": None if results else "No result in Uttarakhand. Search is limited to the state boundary."})
+        return jsonify({"results": [], "message": "No mapped match. Try a nearby village or choose a point on the map."})
 
     @app.post("/api/route")
     def route():

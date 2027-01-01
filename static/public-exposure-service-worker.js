@@ -1,4 +1,4 @@
-const CACHE_NAME = 'safeyatra-uk-exposure-shell-v3';
+const CACHE_NAME = 'safeyatra-uk-exposure-shell-v4';
 const SHELL = [
   '/', '/static/app.css', '/static/public.css', '/static/public-exposure.js', '/static/live-navigation.js',
   '/static/vendor/leaflet/leaflet.css', '/static/vendor/leaflet/leaflet.js',

@@ -24,7 +24,8 @@ def install_osm_parts(parts_dir: Path, destination: Path, expected: str = OSM_AR
     install_archive_parts(parts, destination, expected, "OSM")
 
 
-def install_archive_parts(parts: list[Path], destination: Path, expected: str, name: str) -> None:
+def install_archive_parts(parts: list[Path], destination: Path, expected: str, name: str,
+                          *, required=("data/processed/uttarakhand_state.geojson",)) -> None:
     missing = [part.name for part in parts if not part.is_file()]
     if missing:
         raise ArtifactError(f"Missing {name} archive parts: {', '.join(missing)}")
@@ -37,7 +38,7 @@ def install_archive_parts(parts: list[Path], destination: Path, expected: str, n
                     shutil.copyfileobj(source, output, length=1024 * 1024)
         if sha256(archive) != expected:
             raise ArtifactError(f"Reconstructed {name} archive checksum mismatch.")
-        _extract_atomically(archive, destination)
+        _extract_atomically(archive, destination, required)
 
 
 def sha256(path: Path) -> str:
@@ -59,7 +60,8 @@ def _safe_member(root: Path, member: tarfile.TarInfo) -> Path:
     return target
 
 
-def _extract_atomically(archive: Path, destination: Path) -> None:
+def _extract_atomically(archive: Path, destination: Path,
+                        required=("data/processed/uttarakhand_state.geojson",)) -> None:
     parent = destination.parent
     staging = Path(tempfile.mkdtemp(prefix=f"{destination.name}.staging-", dir=parent))
     try:
@@ -71,8 +73,9 @@ def _extract_atomically(archive: Path, destination: Path) -> None:
                 bundle.extractall(staging, filter="data")
             except TypeError:  # Python < 3.12
                 bundle.extractall(staging)
-        if not (staging / "data/processed/uttarakhand_state.geojson").is_file():
-            raise ArtifactError("Artifact is missing data/processed/uttarakhand_state.geojson")
+        for name in required:
+            if not (staging / name).is_file():
+                raise ArtifactError(f"Artifact is missing {name}")
         publish_directory(staging, destination)
     except (tarfile.TarError, OSError) as error:
         shutil.rmtree(staging, ignore_errors=True)
