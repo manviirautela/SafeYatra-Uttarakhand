@@ -1,11 +1,7 @@
 """Build the geoboundary-based exposure-aware release profile from open inputs.
 
-The clean deployment command installs a verified OSM artifact and acquires
-Copernicus inputs, rebuilds the
-non-OSM model mask, then creates the exposure property. Use --reuse-osm only
-for a local build when the public OSM assets already exist. Use --geofabrik
-only for an explicitly requested local build; production builds never use the
-direct Geofabrik download path.
+The default and --artifact install pinned release files without data downloads.
+Explicit local modes rebuild the candidate from source inputs.
 """
 from __future__ import annotations
 
@@ -16,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from osm_artifact import install_osm_parts
+from install_exposure_snapshot import install_public_exposure
 
 ROOT = Path(__file__).resolve().parents[1]
 OSM_ROOT = ROOT / "data/external/public-osm"
@@ -53,13 +49,19 @@ def run(script: str, env: dict[str, str]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--reuse-osm", action="store_true", help="Local QA only: reuse an existing OSM asset root.")
-    parser.add_argument("--artifact", action="store_true", help="Install the repository OSM parts (default).")
+    parser.add_argument("--artifact", action="store_true", help="Install the repository release snapshot (default).")
     parser.add_argument("--geofabrik", action="store_true", help="Local only: download a fresh Geofabrik extract.")
     args = parser.parse_args()
     if args.reuse_osm and (args.artifact or args.geofabrik):
         parser.error("--reuse-osm cannot be combined with --artifact or --geofabrik")
     if args.artifact and args.geofabrik:
         parser.error("--artifact cannot be combined with --geofabrik")
+    if not (args.reuse_osm or args.geofabrik):
+        install_public_exposure(ROOT / ".artifacts", PROFILE_ROOT)
+        print("Installed verified OSM, geoBoundaries and public exposure assets from the repository.", flush=True)
+        return
+    if os.environ.get("RENDER") == "true":
+        parser.error("Render builds must use the repository release snapshot")
     os.environ.setdefault("SAFETYATRA_ASSET_ROOT", str(PROFILE_ROOT))
     generated_profile_root = PROFILE_ROOT.resolve()
     had_boundary_inputs = {p for p in RAW_GEOB.glob("*") if p.is_file()} if RAW_GEOB.exists() else set()
@@ -71,8 +73,6 @@ def main() -> None:
         env["SAFETYATRA_PROFILE"] = "public-osm"
         env["SAFETYATRA_ASSET_ROOT"] = str(OSM_ROOT)
         run("build_public_osm_profile.py", env)
-    elif not args.reuse_osm:
-        install_osm_parts(ROOT / ".artifacts", OSM_ROOT)
     missing = [str(p) for p in REQUIRED_OSM if not p.is_file()]
     if missing:
         raise FileNotFoundError("OSM build did not produce required routing inputs: " + ", ".join(missing))

@@ -17,3 +17,4 @@ reports/**
 models/**
 /.artifacts/*
 !/.artifacts/uttarakhand-public-osm.tar.gz.part-a[a-e]
+!/.artifacts/uttarakhand-public-exposure.tar.gz.part-a[a-c]
